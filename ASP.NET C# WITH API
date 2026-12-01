@@ -1,0 +1,1433 @@
+# C# and ASP.NET Core Web API Interview Questions & Answers for 9+ Years of Experience
+
+For a developer with 9+ years of experience, interviewers generally expect more than definitions. They want to understand how deeply you know C#, ASP.NET Core, Web API, architecture, performance optimization, debugging, security, and real-time project challenges.
+
+I'll frame the answers in a natural, conversational way, as if you are sitting in front of a technical interviewer and explaining your actual project experience.
+
+The questions are divided into topics, with a good mix of:
+
+- Core C# and advanced concepts.
+- ASP.NET Core Web API.
+- Dependency Injection and middleware.
+- Entity Framework Core and SQL.
+- Architecture and design patterns.
+- Performance and scalability.
+- Security and authentication.
+- Real-time scenario-based questions.
+
+# 1. Advanced C# Interview Questions
+
+### Q1. What is the difference between `IEnumerable`, `IQueryable`, and `List`?
+
+Answer:
+
+These three are used to work with collections, but the main difference is how and where data is processed.
+
+- `IEnumerable` is mainly used for in-memory collection iteration. When we apply LINQ operations, they generally execute in application memory.
+- `IQueryable` is used when we want to build queries that can be translated into SQL or another query language. Entity Framework Core uses it to generate database queries.
+- `List` is a concrete collection that stores data in memory.
+
+For example, if I'm fetching one million records from a database, I prefer `IQueryable` and apply filtering before calling `ToList()`.
+
+csharp
+
+```csharp
+IQueryable<Employee> query = dbContext.Employees;
+
+var employees = await query
+    .Where(x => x.DepartmentId == 10)
+    .ToListAsync();
+```
+
+Here, filtering happens at the database level rather than loading all employees into application memory.
+
+My approach: I generally use `IQueryable` while building database queries and convert it to a list when I actually need to execute and materialize the result.
+
+### Q2. What is the difference between `async` and `await` in C#?
+
+Answer:
+
+`async` and `await` are used for asynchronous programming.
+
+The `async` keyword allows a method to use `await`, and `await` is used to asynchronously wait for an operation to complete without blocking the current thread.
+
+For example:
+
+csharp
+
+```csharp
+public async Task<Employee> GetEmployeeAsync(int id)
+{
+    return await _context.Employees
+        .FirstOrDefaultAsync(x => x.Id == id);
+}
+```
+
+In a Web API, this is particularly useful when calling databases, external APIs, or other I/O operations.
+
+Instead of keeping a request thread blocked while waiting for the database, ASP.NET Core can use that thread for other work.
+
+One important thing I always consider is that async doesn't automatically make an operation faster. It mainly improves scalability when dealing with I/O-bound operations.
+
+### Q3. What is the difference between `Task`, `Thread`, and `Task.Run()`?
+
+Answer:
+
+A thread is an actual execution unit managed by the operating system.
+
+A Task represents an asynchronous operation. It doesn't necessarily mean a new thread will be created.
+
+`Task.Run()` schedules CPU-bound work on the ThreadPool.
+
+For example:
+
+csharp
+
+```csharp
+await Task.Run(() =>
+{
+    // CPU-intensive calculation
+});
+```
+
+In ASP.NET Core, I generally avoid wrapping database calls or HTTP calls inside `Task.Run()` because those operations already support asynchronous execution.
+
+I use `Task.Run()` mainly when I have CPU-intensive work that needs to run on a ThreadPool thread.
+
+### Q4. What is the difference between `ref`, `out`, and `in`?
+
+Answer:
+
+All three are used to pass arguments by reference, but their behavior is different.
+
+- `ref`: The variable must be initialized before passing it, and the method can modify it.
+- `out`: The variable doesn't need to be initialized before passing it, but the method must assign a value.
+- `in`: The variable must be initialized, and the method receives a readonly reference.
+
+Example:
+
+csharp
+
+```csharp
+void Update(ref int value)
+{
+    value = 100;
+}
+
+void GetValue(out int value)
+{
+    value = 200;
+}
+
+void Print(in int value)
+{
+    Console.WriteLine(value);
+}
+```
+
+I use `out` when a method needs to return an additional value through a parameter, though in modern C# I often prefer tuples or result objects when they make the code cleaner.
+
+### Q5. What is the difference between an abstract class and an interface?
+
+Answer:
+
+An interface defines a contract that a class agrees to implement.
+
+An abstract class provides a common base implementation and can contain fields, constructors, properties, and methods with implementation.
+
+For example, if I have multiple payment providers like Razorpay, PayPal, and Stripe, I can create an interface called `IPaymentService`.
+
+csharp
+
+```csharp
+public interface IPaymentService
+{
+    Task<bool> ProcessPaymentAsync(decimal amount);
+}
+```
+
+Each payment provider can implement its own logic.
+
+I prefer interfaces when I want loose coupling and multiple implementations. I use abstract classes when different classes share common behavior or state.
+
+### Q6. What is the difference between `const`, `readonly`, and `static readonly`?
+
+Answer:
+
+`const` values are compile-time constants. They must be assigned when declared.
+
+`readonly` fields can be assigned during declaration or inside a constructor.
+
+`static readonly` fields belong to the type rather than an instance and can be initialized at declaration or in a static constructor.
+
+csharp
+
+```csharp
+public class ApplicationSettings
+{
+    public const int MaxRetryCount = 3;
+
+    public readonly string ApplicationName;
+
+    public static readonly DateTime ApplicationStartTime =
+        DateTime.UtcNow;
+
+    public ApplicationSettings()
+    {
+        ApplicationName = "Employee API";
+    }
+}
+```
+
+I use `const` for values that never change, and `readonly` for values that are determined at runtime but shouldn't change afterward.
+
+### Q7. What is a Delegate and how is it different from an Event?
+
+Answer:
+
+A delegate is a type-safe reference to a method. It allows us to pass methods as parameters or execute methods dynamically.
+
+An event is built on top of delegates and provides a controlled way to notify subscribers when something happens.
+
+For example, in an order processing system, once an order is successfully created, we might raise an event to notify other components.
+
+The main difference is that delegates can generally be invoked by whoever has access to them, whereas events restrict invocation to the declaring class.
+
+### Q8. What is the difference between `FirstOrDefault()` and `SingleOrDefault()`?
+
+Answer:
+
+`FirstOrDefault()` returns the first matching record or the default value if no record exists.
+
+`SingleOrDefault()` expects zero or one matching record. If multiple records match, it throws an exception.
+
+For example:
+
+csharp
+
+```csharp
+var employee = employees
+    .FirstOrDefault(x => x.DepartmentId == 10);
+```
+
+If I expect only one employee for a unique employee ID, I can use `SingleOrDefault()`.
+
+But for normal filtering where multiple records are possible, I use `FirstOrDefault()` or `ToList()` depending on the requirement.
+
+# 2. ASP.NET Core Web API Interview Questions
+
+### Q9. Explain the request processing pipeline in ASP.NET Core.
+
+Answer:
+
+In ASP.NET Core, every incoming HTTP request passes through a middleware pipeline.
+
+Each middleware can inspect the request, perform some operation, and either pass control to the next middleware or terminate the request.
+
+For example, a typical pipeline might look like this:
+
+1. Exception handling middleware.
+2. HTTPS redirection.
+3. Routing.
+4. CORS.
+5. Authentication.
+6. Authorization.
+7. Custom middleware.
+8. Controller execution.
+
+The order is important.
+
+For example, authentication should execute before authorization because the application needs to identify the user before checking their permissions.
+
+csharp
+
+```csharp
+app.UseExceptionHandler("/error");
+
+app.UseHttpsRedirection();
+
+app.UseRouting();
+
+app.UseCors("AllowFrontend");
+
+app.UseAuthentication();
+
+app.UseAuthorization();
+
+app.MapControllers();
+```
+
+In real projects, I pay special attention to middleware ordering because an incorrect order can cause unexpected behavior.
+
+### Q10. What is Middleware in ASP.NET Core? Have you created custom middleware?
+
+Answer:
+
+Middleware is a component that sits in the HTTP request pipeline.
+
+It can perform cross-cutting operations like logging, exception handling, authentication, request tracking, and response modification.
+
+Yes, I've used custom middleware for centralized exception handling and request logging.
+
+For example:
+
+csharp
+
+```csharp
+public class ExceptionMiddleware
+{
+    private readonly RequestDelegate _next;
+    private readonly ILogger<ExceptionMiddleware> _logger;
+
+    public ExceptionMiddleware(
+        RequestDelegate next,
+        ILogger<ExceptionMiddleware> logger)
+    {
+        _next = next;
+        _logger = logger;
+    }
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        try
+        {
+            await _next(context);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unhandled exception");
+
+            context.Response.StatusCode = 500;
+            context.Response.ContentType = "application/json";
+
+            await context.Response.WriteAsJsonAsync(new
+            {
+                Message = "Something went wrong."
+            });
+        }
+    }
+}
+```
+
+Registration:
+
+csharp
+
+```csharp
+app.UseMiddleware<ExceptionMiddleware>();
+```
+
+In production, I generally prefer returning a consistent error response using `ProblemDetails` and avoid exposing internal exception details to clients.
+
+### Q11. What is Dependency Injection? Explain the different service lifetimes.
+
+Answer:
+
+Dependency Injection is a design technique where a class receives its dependencies from outside rather than creating them internally.
+
+ASP.NET Core provides a built-in DI container.
+
+There are three main service lifetimes:
+
+1. Transient
+
+A new instance is created every time the service is requested.
+
+csharp
+
+```csharp
+services.AddTransient<IEmailService, EmailService>();
+```
+
+2. Scoped
+
+One instance is created per HTTP request.
+
+csharp
+
+```csharp
+services.AddScoped<IEmployeeService, EmployeeService>();
+```
+
+3. Singleton
+
+Only one instance is created for the application lifetime.
+
+csharp
+
+```csharp
+services.AddSingleton<ICacheService, CacheService>();
+```
+
+For example, Entity Framework Core's `DbContext` is generally registered as Scoped because it represents a unit of work for a request.
+
+One important point is that we should not directly inject a Scoped service into a Singleton service because it can create lifetime-related issues.
+
+### Q12. What is the difference between `AddTransient`, `AddScoped`, and `AddSingleton` in a real project?
+
+Answer:
+
+Suppose I have an employee management application.
+
+- For a lightweight helper service that has no state, I can use Transient.
+- For an employee service that works with a request-specific DbContext, I use Scoped.
+- For a thread-safe application-wide cache, I may use Singleton.
+
+I don't choose service lifetimes randomly. I consider the state, dependencies, and expected lifetime of the service.
+
+### Q13. What is the difference between `IActionResult`, `ActionResult`, and `ActionResult<T>`?
+
+Answer:
+
+`IActionResult` allows an API action to return different HTTP responses, such as OK, NotFound, BadRequest, or Unauthorized.
+
+`ActionResult` is a base type for action results.
+
+`ActionResult<T>` is particularly useful in Web APIs because it allows us to return either a strongly typed response or an HTTP result.
+
+Example:
+
+csharp
+
+```csharp
+[HttpGet("{id}")]
+public async Task<ActionResult<EmployeeDto>> GetEmployee(int id)
+{
+    var employee = await _service.GetByIdAsync(id);
+
+    if (employee == null)
+        return NotFound();
+
+    return Ok(employee);
+}
+```
+
+I generally prefer `ActionResult<T>` for APIs because it provides better response documentation and type information.
+
+### Q14. How do you handle global exceptions in ASP.NET Core Web API?
+
+Answer:
+
+I prefer centralized exception handling instead of writing try-catch blocks in every controller action.
+
+ASP.NET Core supports centralized exception handling through exception-handling middleware.
+
+In newer ASP.NET Core versions, we can also use `IExceptionHandler`.
+
+The idea is to catch unexpected exceptions in one place, log the actual exception, and return a consistent error response.
+
+For example, I might return:
+
+json
+
+```json
+{
+  "title": "Internal Server Error",
+  "status": 500,
+  "detail": "An unexpected error occurred."
+}
+```
+
+For known business exceptions, I map them to appropriate status codes, such as 400 or 404.
+
+This keeps controllers clean and makes error handling consistent across the application.
+
+### Q15. What is the difference between Authentication and Authorization?
+
+Answer:
+
+Authentication answers the question: Who are you?
+
+Authorization answers the question: What are you allowed to access?
+
+For example, when a user logs into an application, the system validates their credentials or token. That's authentication.
+
+After login, if the user tries to access an admin endpoint, the application checks whether they have the Admin role or required permission. That's authorization.
+
+In ASP.NET Core:
+
+csharp
+
+```csharp
+[Authorize]
+[HttpGet("profile")]
+public IActionResult GetProfile()
+{
+    return Ok();
+}
+```
+
+For role-based authorization:
+
+csharp
+
+```csharp
+[Authorize(Roles = "Admin")]
+[HttpGet("users")]
+public IActionResult GetUsers()
+{
+    return Ok();
+}
+```
+
+### Q16. What is JWT Authentication? Explain its working.
+
+Answer:
+
+JWT stands for JSON Web Token.
+
+It's commonly used for securing stateless APIs.
+
+The flow is straightforward:
+
+1. The user sends login credentials.
+2. The server validates the credentials.
+3. The server generates a JWT containing claims.
+4. The client stores the token securely.
+5. For subsequent API calls, the client sends the token in the Authorization header.
+6. The API validates the signature, issuer, audience, and expiration.
+7. If valid, the request is authenticated.
+
+Example:
+
+http
+
+```http
+Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
+```
+
+One important thing is that JWT payloads are encoded, not encrypted by default. So I never store passwords, secrets, or sensitive information inside the token.
+
+For production applications, I also consider token expiration, refresh token rotation, and secure token storage.
+
+### Q17. What is CORS? Why do we need it?
+
+Answer:
+
+CORS stands for Cross-Origin Resource Sharing.
+
+It's a browser security mechanism that controls whether a frontend application hosted on one origin can access an API hosted on another origin.
+
+For example, if my Angular application runs on `localhost:4200` and my API runs on `localhost:5000`, the browser may block the request unless the API allows that origin.
+
+In ASP.NET Core:
+
+csharp
+
+```csharp
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowFrontend", policy =>
+    {
+        policy
+            .WithOrigins("https://myfrontend.com")
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
+```
+
+Then:
+
+csharp
+
+```csharp
+app.UseCors("AllowFrontend");
+```
+
+In production, I avoid using `AllowAnyOrigin()` unnecessarily, especially when credentials are involved.
+
+# 3. Entity Framework Core and Database Questions
+
+### Q18. What is the difference between Code First and Database First?
+
+Answer:
+
+In Code First, we create entity classes and configure relationships in the application. EF Core generates or updates the database schema using migrations.
+
+In Database First, we already have a database, and we generate entity classes and DbContext from the existing schema.
+
+In new projects, I generally prefer Code First if the application owns the database schema.
+
+In projects where the database already exists and is managed separately, Database First can be more practical.
+
+### Q19. What is the difference between Eager Loading, Lazy Loading, and Explicit Loading?
+
+Answer:
+
+These are three ways to load related data in Entity Framework Core.
+
+Eager Loading: Loads related data as part of the original query using `Include()`.
+
+csharp
+
+```csharp
+var employees = await _context.Employees
+    .Include(x => x.Department)
+    .ToListAsync();
+```
+
+Lazy Loading: Related data is loaded automatically when the navigation property is accessed, if lazy loading is configured.
+
+Explicit Loading: We manually load related data when required.
+
+csharp
+
+```csharp
+var employee = await _context.Employees
+    .FirstAsync(x => x.Id == 1);
+
+await _context.Entry(employee)
+    .Reference(x => x.Department)
+    .LoadAsync();
+```
+
+I generally prefer eager loading or explicit loading because they make database calls more predictable.
+
+### Q20. What is the N+1 query problem? How do you solve it?
+
+Answer:
+
+The N+1 problem happens when the application executes one query to fetch the main records and then executes an additional query for each record to fetch related data.
+
+For example, suppose I fetch 100 employees and access each employee's department separately.
+
+That could result in 101 database queries.
+
+To solve this, I can use eager loading:
+
+csharp
+
+```csharp
+var employees = await _context.Employees
+    .Include(x => x.Department)
+    .ToListAsync();
+```
+
+Another option is projection:
+
+csharp
+
+```csharp
+var employees = await _context.Employees
+    .Select(x => new EmployeeDto
+    {
+        Id = x.Id,
+        Name = x.Name,
+        DepartmentName = x.Department.Name
+    })
+    .ToListAsync();
+```
+
+I generally prefer projection for read-only APIs because it fetches only the required columns.
+
+### Q21. What is the difference between Tracking and No Tracking in EF Core?
+
+Answer:
+
+By default, EF Core tracks entities retrieved from the database.
+
+It maintains their original values and detects changes so that when we call `SaveChanges()`, it knows what needs to be updated.
+
+For read-only operations, tracking is unnecessary overhead.
+
+So I use:
+
+csharp
+
+```csharp
+var employees = await _context.Employees
+    .AsNoTracking()
+    .ToListAsync();
+```
+
+This improves performance in many read-heavy scenarios because EF Core doesn't need to maintain change-tracking information for those entities.
+
+### Q22. How do you improve EF Core query performance?
+
+Answer:
+
+There are several things I consider when optimizing EF Core queries.
+
+- Use `AsNoTracking()` for read-only operations.
+- Fetch only required columns using Select projection.
+- Apply filtering and pagination at the database level.
+- Avoid unnecessary `Include()` statements.
+- Check generated SQL queries.
+- Create proper indexes on frequently filtered columns.
+- Avoid N+1 queries.
+- Use async database operations.
+- Check query execution plans for expensive queries.
+
+For example, instead of fetching the entire employee entity:
+
+csharp
+
+```csharp
+var employees = await _context.Employees
+    .Where(x => x.IsActive)
+    .Select(x => new
+    {
+        x.Id,
+        x.Name
+    })
+    .ToListAsync();
+```
+
+I fetch only the required data.
+
+### Q23. What is the difference between `SaveChanges()` and `SaveChangesAsync()`?
+
+Answer:
+
+Both methods save changes made to tracked entities into the database.
+
+The difference is that `SaveChanges()` performs synchronous database I/O, whereas `SaveChangesAsync()` performs asynchronous database I/O.
+
+In ASP.NET Core applications, I generally use `SaveChangesAsync()` because it avoids blocking the request thread while waiting for the database operation.
+
+csharp
+
+```csharp
+await _context.SaveChangesAsync();
+```
+
+# 4. Scenario-Based C# and ASP.NET Core Interview Questions
+
+These are particularly important for 9+ years of experience because interviewers want to understand how you approach real production problems.
+
+### Q24. Scenario: Your API is taking 10 seconds to respond. How will you troubleshoot it?
+
+Answer:
+
+First, I won't immediately assume that the database is the problem.
+
+I'll break down the complete request execution flow.
+
+My approach would be:
+
+1. Check application logs and identify which API is slow.
+2. Check whether the delay is happening in application code, database calls, or external API calls.
+3. Use Application Insights or distributed tracing to identify where most of the time is spent.
+4. Check SQL execution plans and identify missing indexes or expensive queries.
+5. Look for N+1 queries or unnecessary database calls.
+6. Check whether synchronous blocking is happening in async code.
+7. Review external API response times.
+8. Check CPU, memory, thread pool, and connection pool metrics.
+
+Once I identify the bottleneck, I'll optimize that specific area.
+
+For example, if the database query takes 8 seconds, I would focus on query optimization, indexing, and reducing unnecessary data retrieval.
+
+I prefer identifying the actual bottleneck rather than randomly changing code.
+
+### Q25. Scenario: Two users update the same employee record at the same time. How do you handle it?
+
+Answer:
+
+This is a concurrency problem.
+
+Suppose two users open the same employee record. Both make changes, and one user saves first. The second user might overwrite the first user's changes.
+
+To prevent this, I can implement optimistic concurrency using a RowVersion column.
+
+Example:
+
+csharp
+
+```csharp
+public class Employee
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    [Timestamp]
+    public byte[] RowVersion { get; set; } = [];
+}
+```
+
+When EF Core detects that the record was modified by another user, it throws a `DbUpdateConcurrencyException`.
+
+I catch that exception and return a meaningful conflict response, usually HTTP 409.
+
+This way, users don't silently overwrite each other's changes.
+
+### Q26. Scenario: An API is receiving 10,000 requests per second. How will you handle it?
+
+Answer:
+
+First, I would look at the application's architecture and identify whether the API is CPU-bound, database-bound, or I/O-bound.
+
+My approach would include:
+
+- Deploy multiple application instances behind a load balancer.
+- Use asynchronous programming for I/O operations.
+- Implement distributed caching using Redis for frequently accessed data.
+- Optimize database queries and connection usage.
+- Apply rate limiting to protect the API.
+- Use pagination for large data responses.
+- Move time-consuming background operations to a message queue.
+- Configure proper monitoring and autoscaling.
+- Avoid unnecessary object allocations and expensive operations.
+
+I would also perform load testing to identify the actual capacity and bottlenecks.
+
+Simply increasing the server size is not always the right solution.
+
+### Q27. Scenario: An external API is sometimes slow or unavailable. How do you handle it?
+
+Answer:
+
+I would avoid making my application completely dependent on the availability of an external API.
+
+I would use:
+
+1. HttpClientFactory for managing HTTP clients.
+2. Configured timeout policies.
+3. Retry policies for transient failures.
+4. Circuit breaker to avoid repeatedly calling an unhealthy service.
+5. Logging and monitoring.
+6. Fallback responses or cached data where business requirements allow it.
+
+For example, using Polly or the .NET HTTP resilience features, I can configure retry and circuit breaker behavior.
+
+One important thing is that I don't blindly retry every failed request.
+
+For example, retrying a payment POST request without idempotency protection could result in duplicate payments.
+
+### Q28. Scenario: Your API is returning duplicate records. How will you investigate?
+
+Answer:
+
+First, I'll identify whether duplicates are coming from the database, query joins, or application logic.
+
+I'll check:
+
+- Whether duplicate data already exists in the database.
+- Whether joins are producing duplicate rows.
+- Whether the API is making duplicate database calls.
+- Whether frontend requests are being submitted multiple times.
+- Whether concurrent requests are creating duplicate records.
+
+If it's a data integrity issue, I would consider adding unique constraints or indexes at the database level.
+
+For operations like order creation or payment processing, I would also consider idempotency keys.
+
+I prefer enforcing important uniqueness rules at the database level rather than depending only on application-side validation.
+
+### Q29. Scenario: Your application is running fine locally but failing in production. What will you check?
+
+Answer:
+
+I would compare the local and production environments systematically.
+
+My checklist would include:
+
+- Environment-specific configuration.
+- Database connection strings.
+- Database permissions.
+- Missing environment variables or secrets.
+- Application version and deployment package.
+- Dependency versions.
+- Network connectivity.
+- CORS configuration.
+- HTTPS and certificate configuration.
+- File and folder permissions.
+- Production logs and exception details.
+
+I would also check whether the issue is related to production data volume or concurrency.
+
+For example, a query that works perfectly with 100 records locally might become very slow with 10 million records in production.
+
+### Q30. Scenario: You need to process 1 lakh records from an API or database. How will you do it efficiently?
+
+Answer:
+
+I wouldn't load all 1 lakh records into memory at once unless there is a strong reason to do so.
+
+I would process the records in batches.
+
+For example:
+
+csharp
+
+```csharp
+const int batchSize = 1000;
+
+var pageNumber = 0;
+
+while (true)
+{
+    var records = await _context.Employees
+        .OrderBy(x => x.Id)
+        .Skip(pageNumber * batchSize)
+        .Take(batchSize)
+        .ToListAsync();
+
+    if (records.Count == 0)
+        break;
+
+    foreach (var record in records)
+    {
+        // Process record
+    }
+
+    pageNumber++;
+}
+```
+
+For very large datasets, I would consider keyset pagination instead of repeatedly using Skip and Take, especially when the offset becomes large.
+
+I would also consider bulk operations where appropriate.
+
+### Q31. Scenario: A user clicks the Submit button multiple times and creates duplicate orders. How will you prevent it?
+
+Answer:
+
+I would handle this at multiple levels.
+
+First, the frontend can disable the Submit button after the first click, but I wouldn't depend only on frontend validation.
+
+At the backend, I would implement idempotency.
+
+The client sends a unique idempotency key with the request.
+
+The server checks whether that key has already been processed.
+
+If the request was already processed, the server returns the previous result instead of creating another order.
+
+I would also use database transactions and unique constraints where appropriate.
+
+This is particularly important in payment and order processing systems.
+
+### Q32. Scenario: You have multiple microservices, and one service is down. How will you avoid failure across the entire application?
+
+Answer:
+
+I would design the system so that one service failure doesn't bring down the entire application.
+
+I would use:
+
+- Circuit breaker patterns.
+- Timeouts.
+- Retry policies for transient failures.
+- Fallback mechanisms where possible.
+- Message queues for asynchronous communication.
+- Health checks.
+- Distributed tracing.
+- Proper error handling.
+
+For example, if the notification service is down, the order service should ideally still be able to create the order.
+
+It can publish an event to a message broker, and the notification service can process it when it becomes available.
+
+This reduces tight coupling between services.
+
+# 5. Architecture and Design Pattern Questions
+
+### Q33. What is Clean Architecture? Have you used it?
+
+Answer:
+
+Clean Architecture is a way of organizing an application so that business logic remains independent of external technologies like databases, UI frameworks, and third-party services.
+
+A typical structure looks like this:
+
+Presentation Layer
+
+ASP.NET Core Controllers / API Endpoints
+
+Application Layer
+
+Use Cases / Services / DTOs / Interfaces
+
+Domain Layer
+
+Entities / Business Rules / Domain Logic
+
+Infrastructure Layer
+
+EF Core / SQL / Redis / External APIs
+
+The main idea is that the core business logic should not directly depend on infrastructure details.
+
+For example, my application layer might define an `IEmployeeRepository` interface, and the infrastructure layer provides its implementation using Entity Framework Core.
+
+This makes the application easier to test, maintain, and extend.
+
+### Q34. What is the Repository Pattern? Why do we use it?
+
+Answer:
+
+The Repository Pattern provides an abstraction between business logic and data access logic.
+
+Instead of directly writing database queries everywhere, we create repository classes that handle data access.
+
+For example:
+
+csharp
+
+```csharp
+public interface IEmployeeRepository
+{
+    Task<Employee?> GetByIdAsync(int id);
+
+    Task AddAsync(Employee employee);
+}
+```
+
+Implementation:
+
+csharp
+
+```csharp
+public class EmployeeRepository : IEmployeeRepository
+{
+    private readonly AppDbContext _context;
+
+    public EmployeeRepository(AppDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<Employee?> GetByIdAsync(int id)
+    {
+        return await _context.Employees
+            .FirstOrDefaultAsync(x => x.Id == id);
+    }
+
+    public async Task AddAsync(Employee employee)
+    {
+        await _context.Employees.AddAsync(employee);
+    }
+}
+```
+
+It helps separate data access from business logic.
+
+However, I don't create unnecessary repository abstractions for every entity. EF Core already provides repository-like functionality through DbSet and unit-of-work functionality through DbContext.
+
+### Q35. What is CQRS? Why would you use it?
+
+Answer:
+
+CQRS stands for Command Query Responsibility Segregation.
+
+The main idea is to separate operations that modify data from operations that read data.
+
+- Commands are responsible for changing application state.
+- Queries are responsible for retrieving data.
+
+For example:
+
+- `CreateEmployeeCommand` creates an employee.
+- `GetEmployeeByIdQuery` retrieves an employee.
+
+I consider CQRS when the application has complex business logic, different read and write requirements, or large-scale functionality.
+
+For a small CRUD application, implementing full CQRS may introduce unnecessary complexity.
+
+### Q36. What are SOLID principles?
+
+Answer:
+
+SOLID is a set of five design principles that help us write maintainable and loosely coupled code.
+
+- S – Single Responsibility: A class should have one primary responsibility.
+- O – Open/Closed: A class should be open for extension but closed for modification.
+- L – Liskov Substitution: Derived classes should be usable wherever their base class is expected.
+- I – Interface Segregation: Prefer smaller, focused interfaces instead of large interfaces.
+- D – Dependency Inversion: High-level modules should depend on abstractions rather than concrete implementations.
+
+For example, if I have an employee service that handles employee creation, email sending, report generation, and logging, I would separate those responsibilities into appropriate services.
+
+This makes the code easier to test and maintain.
+
+# 6. Advanced ASP.NET Core Questions
+
+### Q37. What is the difference between .NET Framework and .NET (Core)?
+
+Answer:
+
+.NET Framework is the older Windows-focused platform.
+
+Modern .NET, which started as .NET Core and continued as .NET 5 and later versions, is cross-platform and supports Windows, Linux, and macOS.
+
+Some important advantages of modern .NET are:
+
+- Cross-platform support.
+- Better performance.
+- Built-in dependency injection.
+- Modern hosting model.
+- Improved cloud and container support.
+- Better support for microservices.
+- Continuous platform improvements.
+
+For new applications, I generally prefer the latest supported LTS version of modern .NET, subject to project compatibility.
+
+### Q38. What is Kestrel in ASP.NET Core?
+
+Answer:
+
+Kestrel is the built-in cross-platform web server used by ASP.NET Core.
+
+It handles incoming HTTP requests and passes them through the ASP.NET Core request pipeline.
+
+In production, Kestrel can run directly or behind a reverse proxy such as IIS, Nginx, or a cloud load balancer.
+
+For example, in a Linux-based deployment, we might use Nginx as a reverse proxy and Kestrel to host the ASP.NET Core application.
+
+### Q39. What is Rate Limiting in ASP.NET Core?
+
+Answer:
+
+Rate limiting controls how many requests a client can send within a specific time period.
+
+It helps protect APIs from excessive traffic and resource abuse.
+
+ASP.NET Core provides built-in rate-limiting middleware.
+
+For example:
+
+csharp
+
+```csharp
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter("fixed", limiter =>
+    {
+        limiter.PermitLimit = 100;
+        limiter.Window = TimeSpan.FromMinutes(1);
+    });
+});
+```
+
+Then:
+
+csharp
+
+```csharp
+app.UseRateLimiter();
+```
+
+We can apply the policy to a particular endpoint:
+
+csharp
+
+```csharp
+[EnableRateLimiting("fixed")]
+[HttpGet]
+public IActionResult GetEmployees()
+{
+    return Ok();
+}
+```
+
+In production, the limits should be based on actual traffic patterns and business requirements.
+
+### Q40. What is the difference between `IMemoryCache` and `IDistributedCache`?
+
+Answer:
+
+`IMemoryCache` stores data in the memory of a single application instance.
+
+`IDistributedCache` allows multiple application instances to share cached data through a distributed caching provider such as Redis.
+
+For example, if I have three API instances running behind a load balancer, IMemoryCache maintains separate cache data in each instance.
+
+With Redis, all three instances can access the same shared cache.
+
+I prefer distributed caching when the application is deployed across multiple instances and needs shared cache consistency.
+
+### Q41. How do you implement background processing in ASP.NET Core?
+
+Answer:
+
+For background processing, ASP.NET Core provides `IHostedService` and `BackgroundService`.
+
+These are useful for tasks that need to run independently of an HTTP request.
+
+For example, I might use a background service to process pending records or periodically clean up expired data.
+
+csharp
+
+```csharp
+public class MyBackgroundService : BackgroundService
+{
+    private readonly ILogger<MyBackgroundService> _logger;
+
+    public MyBackgroundService(
+        ILogger<MyBackgroundService> logger)
+    {
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(
+        CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("Background job running");
+
+            await Task.Delay(
+                TimeSpan.FromMinutes(1),
+                stoppingToken);
+        }
+    }
+}
+```
+
+For long-running or business-critical jobs, I would also consider a durable job scheduler or message queue instead of relying only on an in-process background service.
+
+# 7. More Real-World Scenario Questions for Senior Developers
+
+These are questions that can distinguish a senior developer from someone who mainly knows framework concepts.
+
+| Interview question | What interviewer expects |
+| --- | --- |
+| How do you design a scalable Web API? | Architecture, caching, database, scaling |
+| How do you handle distributed transactions? | Saga, outbox, eventual consistency |
+| How do you secure sensitive API endpoints? | JWT, policies, validation, HTTPS |
+| How do you manage secrets? | Key Vault, environment variables |
+| How do you avoid memory leaks? | Disposal, event subscriptions, profiling |
+| How do you handle deadlocks? | SQL transactions, lock ordering |
+| How do you design pagination? | Offset and keyset pagination |
+| How do you handle API versioning? | URL, header, query-based versioning |
+| How do you implement logging? | ILogger, structured logging, correlation IDs |
+| How do you deploy APIs? | CI/CD, Docker, cloud, health checks |
+
+### Q42. Scenario: Your database is down, but the application is receiving requests. What will you do?
+
+Answer:
+
+First, I would make sure the application handles database failures gracefully instead of returning unhandled exceptions.
+
+I would:
+
+- Log the database connectivity failure.
+- Configure reasonable connection and command timeouts.
+- Use retries only for transient failures.
+- Avoid continuously retrying when the database is unavailable.
+- Return a meaningful service-unavailable response where appropriate.
+- Use health checks to report database availability.
+- Monitor the recovery process.
+
+If the operation is critical, I would consider queue-based processing so requests can be accepted and processed later, provided the business requirements allow it.
+
+### Q43. Scenario: How do you secure an ASP.NET Core Web API?
+
+Answer:
+
+I follow multiple layers of security.
+
+First, I use HTTPS for communication.
+
+Then I implement authentication using JWT or an appropriate identity provider.
+
+For authorization, I use roles, claims, or policy-based authorization.
+
+I also consider:
+
+- Input validation.
+- SQL injection prevention through parameterized queries.
+- Secure secret management.
+- Rate limiting.
+- CORS restrictions.
+- Proper token expiration.
+- Avoiding sensitive information in logs.
+- Security headers.
+- Protection against mass assignment by using request DTOs.
+
+Security should not depend on just one mechanism. It needs to be considered across the entire application.
+
+### Q44. Scenario: You need to call three external APIs from a single API endpoint. How will you improve performance?
+
+Answer:
+
+If all three external API calls are independent, I can execute them concurrently using `Task.WhenAll()` instead of waiting for each one sequentially.
+
+Example:
+
+csharp
+
+```csharp
+var employeeTask = employeeClient.GetEmployeeAsync(id);
+
+var departmentTask = departmentClient.GetDepartmentAsync(id);
+
+var salaryTask = salaryClient.GetSalaryAsync(id);
+
+await Task.WhenAll(
+    employeeTask,
+    departmentTask,
+    salaryTask);
+
+var response = new
+{
+    Employee = await employeeTask,
+    Department = await departmentTask,
+    Salary = await salaryTask
+};
+```
+
+This reduces total waiting time when the calls are independent.
+
+I would also configure timeouts, cancellation tokens, and resilience policies.
+
+If one API depends on the result of another, then I would execute those calls sequentially where required.
+
+### Q45. Scenario: How would you design an Employee Management Web API from scratch?
+
+Answer:
+
+First, I would understand the functional and non-functional requirements.
+
+Then I would divide the application into logical layers.
+
+My proposed structure would be:
+
+- Presentation: ASP.NET Core Web API.
+- Application: Business services and use cases.
+- Domain: Entities and business rules.
+- Infrastructure: EF Core, SQL Server, external integrations.
+
+I would create endpoints for:
+
+- Create Employee.
+- Get Employee by ID.
+- Get All Employees with pagination.
+- Update Employee.
+- Delete Employee.
+
+I would use DTOs to avoid exposing database entities directly.
+
+I would implement validation, centralized exception handling, dependency injection, authentication, and authorization.
+
+For performance, I would consider indexes, projection, pagination, and caching where needed.
+
+Finally, I would include unit tests, integration tests, logging, health checks, API documentation through Swagger/OpenAPI, and CI/CD deployment.
+
+# 8. Important C# Coding Questions for 9+ Years
+
+Interviewers may also ask you to write code during the technical round.
+
+| No. | Coding question | Important concept |
+| --- | --- | --- |
+| 1 | Find duplicate elements in an array | Dictionary, LINQ |
+| 2 | Find the second-highest salary | LINQ, sorting |
+| 3 | Reverse a string without built-in methods | Loops |
+| 4 | Find missing numbers in an array | HashSet |
+| 5 | Find frequency of each character | Dictionary |
+| 6 | Remove duplicates from a list | Distinct, HashSet |
+| 7 | Find employees with the highest salary in each department | GroupBy |
+| 8 | Implement a Singleton pattern | Thread safety |
+| 9 | Implement custom middleware | Request pipeline |
+| 10 | Implement a generic repository | Generics |
+| 11 | Implement a custom exception handler | Middleware |
+| 12 | Implement pagination in Web API | LINQ, EF Core |
+| 13 | Implement JWT authentication | Security |
+| 14 | Write an async method using Task.WhenAll | Async programming |
+| 15 | Implement producer-consumer pattern | Concurrency |
+
+# 9. What Interviewers Expect from a 9+ Years Experienced .NET Developer
+
+At this experience level, you should be comfortable explaining not just how something works, but why you selected a particular approach in your project.
+
+| Area | Expected knowledge |
+| --- | --- |
+| C# | Generics, delegates, events, LINQ, async/await, memory management |
+| ASP.NET Core | Middleware, DI, filters, routing, hosting |
+| Web API | REST, HTTP status codes, JWT, CORS, versioning |
+| EF Core | LINQ optimization, tracking, migrations, concurrency |
+| SQL Server | Joins, indexes, execution plans, transactions, deadlocks |
+| Architecture | SOLID, Clean Architecture, CQRS, design patterns |
+| Performance | Caching, profiling, scalability, async operations |
+| Security | Authentication, authorization, OWASP concepts |
+| Cloud | Azure/AWS basics, deployment, monitoring |
+| Testing | Unit testing, integration testing, mocking |
+| Leadership | Code reviews, mentoring, technical decisions |
+
+## 10. My Recommended Preparation Strategy
+
+For a 9+ years .NET interview, I would give priority to these topics:
+
+## Interview preparation checklist
+
+Your preparation progress
+
+# 0/25
+
+Advanced C#
+
+[ ]Async/await and Task.WhenAll
+
+[ ]Memory management and Garbage Collection
+
+[ ]Delegates, Events and Generics
+
+[ ]LINQ and IEnumerable vs IQueryable
+
+[ ]Threading and concurrency
+
+ASP.NET Core Web API
+
+[ ]Middleware and request pipeline
+
+[ ]Dependency Injection lifetimes
+
+[ ]JWT and policy-based authorization
+
+[ ]Exception handling
+
+[ ]Filters, CORS and Rate Limiting
+
+EF Core and SQL
+
+[ ]Query optimization
+
+[ ]N+1 problem
+
+[ ]Tracking vs No Tracking
+
+[ ]Indexes and execution plans
+
+[ ]Transactions and concurrency
+
+Architecture
+
+[ ]SOLID principles
+
+[ ]Clean Architecture
+
+[ ]Repository and Unit of Work
+
+[ ]CQRS and Mediator
+
+[ ]Microservices and design patterns
+
+Scenario-based questions
+
+[ ]Slow API troubleshooting
+
+[ ]High traffic handling
+
+[ ]Database outage
+
+[ ]Duplicate order prevention
+
+[ ]External API failures
+
+## My suggestion: Prepare for the next level
+
+For 9+ years of experience, I would recommend preparing in a structured interview series rather than just memorizing 100 questions.
+
+The most useful next set would be:
+
+1. Advanced C# – 50 Questions: Multithreading, async/await, delegates, LINQ, memory management, GC, collections and advanced coding.
+2. ASP.NET Core Web API – 50 Questions: Middleware, filters, DI, JWT, security, versioning, performance and architecture.
+3. Scenario-Based – 50 Questions: Real production issues, debugging, scalability, database performance, microservices and system design.
+4. SQL Server – 30 Questions: Joins, indexes, stored procedures, deadlocks, transactions and query optimization.
+5. Project-Based Interview Questions: How to explain your current project architecture, responsibilities, challenges, design decisions and technical contributions.
+
+One important interview tip: Whenever you answer a scenario-based question, explain three things: what the problem was, how you investigated it, and why you selected that particular solution. That's what makes an answer sound like it comes from someone with 9+ years of practical experience.

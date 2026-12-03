@@ -1,0 +1,73 @@
+🚀 Successfully Developed and Deployed a Student Management System on AWS using .NET Core and DevOps!
+
+I’m excited to share one of my recent projects: a Student Management System built using ASP.NET Core Web API and deployed on AWS with a scalable, highly available cloud infrastructure.
+
+The main objective of this project was not only to develop a backend application but also to implement real-world cloud architecture and DevOps practices.
+
+🛠️ Technology Stack
+
+Backend Development
+
+C#
+ASP.NET Core Web API
+
+AWS Cloud Services
+
+Amazon RDS – SQL database management
+Amazon S3 – Object and file storage
+Amazon ECR – Docker image repository
+Amazon ECS – Containerized application deployment
+Amazon VPC – Network isolation and infrastructure
+Public and Private Subnets – Network segmentation
+Application Load Balancer (ALB) – Traffic distribution
+Auto Scaling – Horizontal scaling
+Amazon CloudWatch – Application and infrastructure monitoring
+
+DevOps & CI/CD
+
+GitHub – Source code management
+Jenkins – CI/CD pipeline automation
+Docker – Application containerization
+🏗️ Architecture & Implementation
+
+Here are some key implementation highlights:
+
+✅ Developed RESTful APIs using ASP.NET Core Web API.
+
+✅ Integrated AWS RDS SQL database for persistent data storage.
+
+✅ Used Amazon S3 for storing application files and documents.
+
+✅ Containerized the application using Docker.
+
+✅ Stored Docker images in Amazon ECR.
+
+✅ Deployed the application on Amazon ECS.
+
+✅ Configured AWS VPC with public and private subnets for secure network architecture.
+
+✅ Configured an Application Load Balancer to distribute incoming application traffic.
+
+✅ Implemented horizontal auto scaling to handle varying application workloads.
+
+✅ Integrated Amazon CloudWatch for monitoring and logging.
+
+✅ Configured Jenkins CI/CD pipelines with GitHub to automate the build, containerization, and deployment process.
+
+💡 Key Learnings
+
+This project gave me valuable hands-on experience in:
+
+Designing cloud-based application architecture.
+Deploying containerized applications on AWS.
+Implementing CI/CD automation.
+Understanding cloud networking and security.
+Building scalable and maintainable backend applications.
+Monitoring application infrastructure.
+
+I'm continuously learning and improving my skills in .NET Development, AWS Cloud, and DevOps Engineering.
+
+Looking forward to exploring more cloud-native technologies and building scalable real-world applications!
+
+#DotNet #ASPNETCore #CSharp #AWS #AmazonECS #AmazonRDS #AmazonS3 #Docker #Jenkins #DevOps #CICD #CloudComputing #AWSArchitecture #GitHub #SoftwareDevelopment
+

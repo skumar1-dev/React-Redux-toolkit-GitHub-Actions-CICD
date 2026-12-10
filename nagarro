@@ -1,0 +1,2200 @@
+Preparation roadmap
+10–12 years Senior Staff preparation
+35%
+Architecture & System Design
+
+25%
+Advanced .NET & C#
+
+20%
+AWS & Distributed Systems
+
+20%
+Database, Leadership & Production
+
+Preparation modules
+
+Advanced C# and .NET internals
+
+ASP.NET Core and Web API
+
+SQL Server and EF Core
+
+Microservices and distributed systems
+
+AWS architecture for .NET
+
+System design
+
+Design patterns and clean architecture
+
+Performance and production troubleshooting
+
+Coding and DSA
+
+Staff-level leadership and managerial questions
+
+Module 1 – Advanced C# and .NET
+Q1. Explain how async/await works internally in C#.
+Very important
+Interview-ready answer:
+
+Async/await is a programming model in C# that allows us to write asynchronous, non-blocking code.
+
+The compiler transforms an async method into a state machine. This state machine manages the execution state before and after each await operation.
+
+When an asynchronous operation is incomplete, the method returns control to its caller instead of blocking the current thread.
+
+When the operation completes, execution resumes from the appropriate state.
+
+Example:
+
+
+csharp
+public async Task<Order> GetOrderAsync(int id)
+{
+    var order = await _repository.GetByIdAsync(id);
+
+    return order;
+}
+Internally:
+
+The method starts executing synchronously.
+
+Repository operation is initiated.
+
+If the operation is incomplete, execution is suspended.
+
+The async method returns a Task.
+
+When the I/O operation completes, its continuation is scheduled.
+
+The method resumes and returns the result.
+
+Important distinction:
+
+Async programming improves scalability for I/O-bound operations.
+
+Parallel programming executes multiple operations simultaneously.
+
+Async does not necessarily create a new thread.
+
+Task.Run() is generally useful for CPU-bound work, not for wrapping naturally asynchronous database or HTTP calls.
+
+Follow-up questions:
+
+What is a compiler-generated state machine?
+
+Does async/await create a new thread?
+
+What happens when we don't await a Task?
+
+What is ConfigureAwait(false)?
+
+Can async methods cause deadlocks?
+
+What is ValueTask?
+
+What is Task.WhenAll vs Task.WhenAny?
+
+Q2. Task vs Thread vs ThreadPool
+Interview-ready answer:
+
+A Thread represents an actual operating-system execution thread.
+
+A Task represents an asynchronous unit of work. It does not necessarily correspond to a dedicated thread.
+
+ThreadPool is a managed collection of reusable worker threads that .NET uses to execute work efficiently.
+
+Feature
+
+Thread
+
+Task
+
+ThreadPool
+
+Purpose
+
+Execution thread
+
+Represents work
+
+Reusable threads
+
+Resource cost
+
+Higher
+
+Lower abstraction cost
+
+Shared resources
+
+Async support
+
+Manual
+
+Built-in composition
+
+Executes queued work
+
+Best use
+
+Dedicated thread scenarios
+
+Async and concurrent workflows
+
+Short-running work
+
+C# example:
+
+
+csharp
+// Task-based work
+await Task.Run(() =>
+{
+    CalculateReport();
+});
+
+// Asynchronous I/O
+var result = await httpClient.GetStringAsync(url);
+Notice that Task.Run is not needed for the HTTP request.
+
+Follow-up:
+
+What is thread starvation?
+
+How does ThreadPool manage worker threads?
+
+How do you diagnose thread starvation in production?
+
+When would you use a dedicated Thread?
+
+Q3. Explain Garbage Collection in .NET.
+Interview-ready answer:
+
+.NET uses a managed garbage collector to automatically reclaim memory occupied by objects that are no longer reachable.
+
+The GC uses a generational approach:
+
+Generation 0: Short-lived objects.
+
+Generation 1: Objects that survive Gen 0 collection.
+
+Generation 2: Long-lived objects.
+
+Large Object Heap: Generally objects of 85,000 bytes or more.
+
+The generational approach improves efficiency because most objects are short-lived.
+
+Production example:
+
+Suppose our API processes thousands of requests per second and allocates many temporary objects.
+
+This can increase allocation rates and trigger frequent Gen 0 collections.
+
+I would investigate:
+
+Allocation rate.
+
+GC pause duration.
+
+Gen 2 collection frequency.
+
+Large Object Heap growth.
+
+Object retention.
+
+Memory dump analysis.
+
+Follow-up:
+
+What is LOH fragmentation?
+
+What causes memory leaks in managed applications?
+
+What is IDisposable?
+
+IDisposable vs Finalizer?
+
+What is GC.SuppressFinalize?
+
+Should we manually call GC.Collect?
+
+Q4. Explain IDisposable and the Dispose pattern.
+Answer:
+
+IDisposable is used to release unmanaged resources or managed objects that own such resources deterministically.
+
+Examples include file handles, streams, database connections and other resource-owning objects.
+
+
+csharp
+public sealed class FileProcessor : IDisposable
+{
+    private readonly Stream _stream;
+
+    public FileProcessor(string path)
+    {
+        _stream = File.OpenRead(path);
+    }
+
+    public void Dispose()
+    {
+        _stream.Dispose();
+    }
+}
+Usage:
+
+
+csharp
+using var processor =
+    new FileProcessor("data.txt");
+The using declaration ensures disposal when execution leaves the scope, including when an exception occurs.
+
+Follow-up questions:
+
+Why isn't GC enough for resource cleanup?
+
+What is IAsyncDisposable?
+
+What is await using?
+
+When is a finalizer required?
+
+Q5. What is the difference between IEnumerable and IQueryable?
+Answer:
+
+IEnumerable represents an enumerable collection and executes operations using the collection's enumeration mechanism.
+
+IQueryable represents a query that can be translated by a query provider, for example EF Core translating LINQ expressions into SQL.
+
+
+csharp
+IQueryable<Employee> query =
+    dbContext.Employees
+        .Where(x => x.IsActive);
+
+var employees = await query
+    .OrderBy(x => x.Name)
+    .Take(100)
+    .ToListAsync();
+The filtering, sorting and limiting can be translated into SQL and executed by the database.
+
+Compare this:
+
+
+csharp
+var employees = dbContext.Employees
+    .AsEnumerable()
+    .Where(x => x.IsActive)
+    .Take(100);
+Here the filtering happens in application memory after records are enumerated from the database.
+
+Senior-level point: Avoid prematurely switching from IQueryable to IEnumerable because it can cause unnecessary data transfer and memory consumption.
+
+Follow-up:
+
+What is deferred execution?
+
+What is expression tree?
+
+What is compiled query?
+
+When should you use AsNoTracking?
+
+Can every LINQ expression be translated to SQL?
+
+Q6. Explain Dependency Injection and Service Lifetimes.
+Interview-ready answer:
+
+Dependency Injection is a design technique where dependencies are provided to a class rather than created inside that class.
+
+ASP.NET Core provides a built-in DI container.
+
+There are three primary service lifetimes:
+
+Lifetime
+
+Behaviour
+
+Typical use
+
+Transient
+
+New instance on resolution
+
+Stateless lightweight services
+
+Scoped
+
+One instance per scope
+
+DbContext, request services
+
+Singleton
+
+One instance for application lifetime
+
+Shared stateless services
+
+Example:
+
+
+csharp
+builder.Services.AddTransient<IEmailService, EmailService>();
+
+builder.Services.AddScoped<IOrderService, OrderService>();
+
+builder.Services.AddSingleton<ICacheService, CacheService>();
+Senior-level scenario: What happens if Singleton depends on Scoped?
+
+A Singleton lives for the application's lifetime, whereas a Scoped service is intended to live within a scope.
+
+Directly injecting a Scoped dependency into a Singleton can result in a captive dependency and incorrect lifetime behaviour.
+
+A better approach is to create an explicit scope using IServiceScopeFactory.
+
+
+csharp
+public class OrderBackgroundService : BackgroundService
+{
+    private readonly IServiceScopeFactory _scopeFactory;
+
+    public OrderBackgroundService(
+        IServiceScopeFactory scopeFactory)
+    {
+        _scopeFactory = scopeFactory;
+    }
+
+    protected override async Task ExecuteAsync(
+        CancellationToken stoppingToken)
+    {
+        using var scope = _scopeFactory.CreateScope();
+
+        var service = scope.ServiceProvider
+            .GetRequiredService<IOrderService>();
+
+        await service.ProcessAsync(stoppingToken);
+    }
+}
+For a long-running worker, create and dispose a scope for each processing unit rather than retaining a scoped service for the entire worker lifetime.
+
+Follow-up questions:
+
+Why is DbContext Scoped?
+
+Is Singleton thread-safe?
+
+Can a Transient service cause memory leaks?
+
+What is IServiceScopeFactory?
+
+How does DI resolve multiple implementations?
+
+What is keyed dependency injection?
+
+Q7. How does Dictionary work internally in C#?
+Answer:
+
+Dictionary in C# is implemented using a hash-based data structure.
+
+It uses a hash code generated from the key to determine the bucket where the key-value pair should be stored.
+
+When retrieving an item:
+
+The key's hash code is calculated.
+
+The hash is mapped to a bucket.
+
+Candidate entries are examined.
+
+Equality comparison identifies the matching key.
+
+The corresponding value is returned.
+
+Example:
+
+
+csharp
+var employees = new Dictionary<int, string>
+{
+    { 101, "Amit" },
+    { 102, "Rahul" }
+};
+
+var name = employees[101];
+Average lookup complexity is O(1), although collisions can degrade performance.
+
+Follow-up questions:
+
+What is a hash collision?
+
+How does Dictionary resolve collisions?
+
+What happens if we modify a key after insertion?
+
+Dictionary vs ConcurrentDictionary?
+
+Why must Equals and GetHashCode be consistent?
+
+Q8. What is the difference between lock, SemaphoreSlim and Mutex?
+Answer:
+
+lock provides mutual exclusion between threads within the same process.
+
+SemaphoreSlim allows a specified number of concurrent operations and supports asynchronous waiting.
+
+Mutex provides mutual exclusion and can coordinate across processes.
+
+Example: limiting concurrent API calls:
+
+
+csharp
+private readonly SemaphoreSlim _semaphore =
+    new(5, 5);
+
+public async Task ProcessAsync(
+    CancellationToken cancellationToken)
+{
+    await _semaphore.WaitAsync(cancellationToken);
+
+    try
+    {
+        await CallExternalApiAsync(cancellationToken);
+    }
+    finally
+    {
+        _semaphore.Release();
+    }
+}
+This allows up to five concurrent operations through this semaphore instance.
+
+Follow-up questions:
+
+Why can't we await inside a lock?
+
+What is a race condition?
+
+What is deadlock?
+
+What is Interlocked?
+
+How do you coordinate across multiple application instances?
+
+Important: A local SemaphoreSlim does not coordinate multiple pods or EC2 instances. Distributed coordination needs a distributed mechanism.
+
+Q9. Explain SOLID principles with practical examples.
+Interview-ready answer:
+
+SOLID represents five principles that help build maintainable and extensible object-oriented software.
+
+Principle
+
+Meaning
+
+S – Single Responsibility
+
+One reason to change
+
+O – Open/Closed
+
+Open for extension, closed for modification
+
+L – Liskov Substitution
+
+Derived types should be substitutable
+
+I – Interface Segregation
+
+Prefer smaller focused interfaces
+
+D – Dependency Inversion
+
+Depend on abstractions
+
+Example: Strategy Pattern and Open/Closed Principle
+
+Suppose we support multiple payment providers.
+
+Instead of writing multiple conditions inside one large payment service, we can use an abstraction.
+
+
+csharp
+public interface IPaymentProcessor
+{
+    Task ProcessAsync(
+        decimal amount,
+        CancellationToken cancellationToken);
+}
+
+public class CardPaymentProcessor : IPaymentProcessor
+{
+    public Task ProcessAsync(
+        decimal amount,
+        CancellationToken cancellationToken)
+    {
+        // Card payment integration
+        return Task.CompletedTask;
+    }
+}
+
+public class UpiPaymentProcessor : IPaymentProcessor
+{
+    public Task ProcessAsync(
+        decimal amount,
+        CancellationToken cancellationToken)
+    {
+        // UPI integration
+        return Task.CompletedTask;
+    }
+}
+The business logic depends on IPaymentProcessor, not on concrete payment implementations.
+
+Senior-level follow-up:
+
+Is SOLID always beneficial?
+
+Can too many abstractions create unnecessary complexity?
+
+How would you identify an SRP violation?
+
+How do you refactor a God class?
+
+How do SOLID and Clean Architecture complement each other?
+
+My interview recommendation: Explain a real example from your project rather than just defining five principles.
+
+Module 2 – ASP.NET Core and Web API
+Q10. Explain the ASP.NET Core request pipeline.
+Answer:
+
+ASP.NET Core processes HTTP requests through a sequence of middleware components.
+
+Each middleware can:
+
+Execute logic before the next middleware.
+
+Call the next middleware.
+
+Execute logic after the next middleware.
+
+Short-circuit the pipeline.
+
+Example:
+
+
+csharp
+var app = builder.Build();
+
+app.UseExceptionHandler();
+
+app.UseHttpsRedirection();
+
+app.UseRouting();
+
+app.UseCors();
+
+app.UseAuthentication();
+
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();
+The order is important. Authentication should happen before authorization.
+
+Exception handling should be early enough to catch exceptions from downstream middleware.
+
+Follow-up questions:
+
+Middleware vs Action Filter?
+
+Use vs Run vs Map?
+
+How do you implement custom middleware?
+
+How do you handle global exceptions?
+
+How does endpoint routing work?
+
+Custom middleware example
+
+csharp
+public class CorrelationMiddleware
+{
+    private readonly RequestDelegate _next;
+
+    public CorrelationMiddleware(RequestDelegate next)
+    {
+        _next = next;
+    }
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        var correlationId =
+            context.Request.Headers["X-Correlation-ID"]
+                .FirstOrDefault()
+            ?? Guid.NewGuid().ToString();
+
+        context.TraceIdentifier = correlationId;
+
+        context.Response.Headers["X-Correlation-ID"] =
+            correlationId;
+
+        await _next(context);
+    }
+}
+Registration:
+
+
+csharp
+app.UseMiddleware<CorrelationMiddleware>();
+For a production implementation, also validate externally supplied correlation IDs and propagate the identifier through downstream calls and message headers.
+
+Q11. How do you implement centralized exception handling?
+Answer:
+
+I prefer centralized exception handling rather than putting try-catch blocks in every controller.
+
+In modern ASP.NET Core, we can implement IExceptionHandler and use ProblemDetails to return consistent error responses.
+
+
+csharp
+public sealed class GlobalExceptionHandler
+    : IExceptionHandler
+{
+    private readonly ILogger<GlobalExceptionHandler> _logger;
+
+    public GlobalExceptionHandler(
+        ILogger<GlobalExceptionHandler> logger)
+    {
+        _logger = logger;
+    }
+
+    public async ValueTask<bool> TryHandleAsync(
+        HttpContext context,
+        Exception exception,
+        CancellationToken cancellationToken)
+    {
+        _logger.LogError(
+            exception,
+            "Unhandled exception occurred");
+
+        var statusCode = exception switch
+        {
+            KeyNotFoundException => 404,
+            ArgumentException => 400,
+            _ => 500
+        };
+
+        context.Response.StatusCode = statusCode;
+
+        await Results.Problem(
+            statusCode: statusCode,
+            title: statusCode == 500
+                ? "Internal server error"
+                : exception.Message
+        ).ExecuteAsync(context);
+
+        return true;
+    }
+}
+Registration:
+
+
+csharp
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
+app.UseExceptionHandler();
+Important production considerations:
+
+Never expose stack traces to clients.
+
+Log exceptions with correlation IDs.
+
+Don't log passwords, access tokens or sensitive data.
+
+Map known exceptions to appropriate HTTP status codes.
+
+Use consistent error response contracts.
+
+Follow-up questions:
+
+400 vs 422?
+
+401 vs 403?
+
+How do you handle validation exceptions?
+
+How do you distinguish business exceptions from infrastructure exceptions?
+
+How do you handle exceptions in background workers?
+
+Q12. How do you design a scalable REST API?
+Answer:
+
+I start with the API contract and non-functional requirements.
+
+For example, if we are designing an Order API:
+
+
+http
+POST   /api/v1/orders
+GET    /api/v1/orders/{id}
+GET    /api/v1/orders?page=1&pageSize=20
+PUT    /api/v1/orders/{id}
+DELETE /api/v1/orders/{id}
+My design considerations include:
+
+Resource-oriented API design.
+
+Consistent HTTP status codes.
+
+Request validation.
+
+DTOs instead of exposing database entities.
+
+Authentication and authorization.
+
+Pagination and filtering.
+
+API versioning.
+
+Rate limiting.
+
+Idempotency for important write operations.
+
+Structured logging and tracing.
+
+Backward compatibility.
+
+Caching where appropriate.
+
+Follow-up questions:
+
+PUT vs PATCH?
+
+How do you implement idempotency?
+
+Offset vs cursor pagination?
+
+How do you version APIs?
+
+How do you prevent over-fetching?
+
+How do you secure an API used by multiple clients?
+
+Q13. How do you implement API idempotency?
+Scenario: A payment API receives the same request twice because the client retries after a timeout.
+
+We must prevent duplicate payment processing.
+
+Answer:
+
+I would introduce an idempotency key supplied by the client.
+
+The backend stores the key along with the request identity, processing status and result.
+
+The key should be scoped appropriately, for example by customer and endpoint, and associated with a request hash.
+
+Simplified C# example:
+
+
+csharp
+public async Task<PaymentResult> ProcessAsync(
+    PaymentRequest request,
+    string idempotencyKey,
+    CancellationToken cancellationToken)
+{
+    var existing = await _repository
+        .GetByKeyAsync(idempotencyKey, cancellationToken);
+
+    if (existing is not null)
+    {
+        return existing.Result;
+    }
+
+    var result = await _gateway.ChargeAsync(
+        request.Amount,
+        cancellationToken);
+
+    await _repository.SaveAsync(
+        idempotencyKey,
+        result,
+        cancellationToken);
+
+    return result;
+}
+This is only a simplified example. Two concurrent requests can both pass the initial lookup.
+
+A production implementation needs:
+
+A unique database constraint on the idempotency scope and key.
+
+Atomic reservation or state transitions.
+
+Transactional persistence of the outcome.
+
+Defined behaviour for requests still processing.
+
+Safe retry and reconciliation with the payment provider.
+
+Follow-up questions:
+
+What happens if payment succeeds but the database write fails?
+
+How do you handle concurrent requests with the same key?
+
+How long should idempotency records be retained?
+
+Can an idempotency key be reused with a different payload?
+
+Q14. How do you implement rate limiting in ASP.NET Core?
+Answer:
+
+ASP.NET Core provides built-in rate limiting middleware.
+
+We can apply fixed-window, sliding-window, token-bucket or concurrency-based policies.
+
+
+csharp
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter("api", limiter =>
+    {
+        limiter.PermitLimit = 100;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+});
+
+app.UseRateLimiter();
+Apply the policy to an endpoint:
+
+
+csharp
+app.MapGet("/api/orders", GetOrders)
+   .RequireRateLimiting("api");
+For distributed production systems, I would also consider gateway-level rate limiting, because in-process limits are applied independently on each application instance.
+
+Follow-up:
+
+Fixed window vs Sliding window?
+
+How do you rate-limit per customer?
+
+How do you prevent one tenant from consuming all resources?
+
+How do you handle 429 responses?
+
+How would you implement global rate limiting across multiple AWS instances?
+
+Module 3 – Entity Framework Core and SQL Server
+Q15. How do you improve EF Core performance?
+Interview-ready answer:
+
+I optimize EF Core at multiple levels rather than assuming that the ORM itself is slow.
+
+My approach includes:
+
+Use AsNoTracking for read-only queries.
+
+Project only required columns using Select.
+
+Avoid N+1 queries.
+
+Use proper indexes.
+
+Avoid loading entire tables.
+
+Use pagination.
+
+Use compiled queries for proven hot paths.
+
+Use bulk operations where appropriate.
+
+Analyze generated SQL.
+
+Review execution plans.
+
+Example:
+
+Instead of:
+
+
+csharp
+var orders = await db.Orders
+    .Include(x => x.Customer)
+    .Include(x => x.Items)
+    .ToListAsync();
+Use projection if the endpoint only needs a summary:
+
+
+csharp
+var orders = await db.Orders
+    .AsNoTracking()
+    .Where(x => x.Status == "Completed")
+    .Select(x => new OrderDto
+    {
+        Id = x.Id,
+        CustomerName = x.Customer.Name,
+        Total = x.Total
+    })
+    .Take(100)
+    .ToListAsync();
+This reduces unnecessary data retrieval and materialization.
+
+Follow-up questions:
+
+What is the N+1 problem?
+
+When should you use split queries?
+
+What is AsNoTrackingWithIdentityResolution?
+
+How do you inspect EF-generated SQL?
+
+When would you use Dapper instead of EF Core?
+
+Q16. How do you troubleshoot a slow SQL query?
+Answer:
+
+My investigation process would be:
+
+Identify the slow query and its frequency.
+
+Capture actual execution plan.
+
+Check table scans and index seeks.
+
+Review indexes and statistics.
+
+Check parameter sniffing.
+
+Identify blocking and deadlocks.
+
+Check logical reads and CPU time.
+
+Review joins, sorting and filtering.
+
+Check whether the application retrieves unnecessary rows.
+
+Re-test with representative production-like data.
+
+Example:
+
+
+sql
+CREATE INDEX IX_Orders_CustomerId_Status
+ON Orders(CustomerId, Status)
+INCLUDE (OrderDate, Total);
+The index is useful if actual query patterns filter by CustomerId and Status and retrieve the included columns.
+
+But I would not add indexes blindly because indexes also increase storage and write overhead.
+
+Follow-up questions:
+
+Clustered vs non-clustered indexes?
+
+What is parameter sniffing?
+
+What is a covering index?
+
+What is index fragmentation?
+
+How do you diagnose a deadlock?
+
+What is the difference between seek and scan?
+
+Q17. Explain transaction isolation levels.
+Answer:
+
+Transaction isolation controls how concurrent transactions interact with each other's changes.
+
+Isolation
+
+Main characteristic
+
+Read Uncommitted
+
+Allows dirty reads
+
+Read Committed
+
+Prevents dirty reads
+
+Repeatable Read
+
+Prevents non-repeatable reads
+
+Serializable
+
+Strongest locking-based isolation
+
+Snapshot
+
+Uses row versions for consistent reads
+
+For most transactional applications, I start with the database's default isolation level and choose stronger isolation only when business consistency requires it.
+
+Scenario:
+
+Two users try to book the last available hotel room.
+
+I would not rely only on reading the available quantity and then updating it.
+
+A conditional atomic update is safer:
+
+
+sql
+UPDATE Rooms
+SET AvailableRooms = AvailableRooms - 1
+WHERE RoomId = @RoomId
+  AND AvailableRooms > 0;
+
+SELECT @@ROWCOUNT AS RowsUpdated;
+If zero rows are updated, no room was available.
+
+For more complex booking workflows, I would also consider unique constraints, reservation expiry and concurrency control.
+
+Follow-up questions:
+
+Dirty read vs non-repeatable read?
+
+What is phantom read?
+
+Optimistic vs pessimistic concurrency?
+
+What is row-version-based concurrency?
+
+How do you prevent overselling inventory?
+
+Module 4 – Microservices and Distributed Systems
+Highest priority for Senior Staff
+Q18. Monolith vs Microservices – How do you decide?
+Interview-ready answer:
+
+A monolithic application is deployed as a single application unit, whereas microservices divide business capabilities into independently deployable services.
+
+I don't recommend microservices just because an organization wants to use modern technology.
+
+I evaluate:
+
+Business domain boundaries.
+
+Independent scaling requirements.
+
+Team ownership.
+
+Deployment independence.
+
+Data ownership.
+
+Operational maturity.
+
+Distributed system complexity.
+
+Example: E-commerce application
+
+A possible architecture:
+
+API Gateway
+
+Authentication, routing, throttling
+
+Order Service
+
+Independent service
+
+Payment Service
+
+Independent service
+
+Inventory Service
+
+Independent service
+
+Customer Service
+
+Independent service
+
+Event Bus – Kafka / RabbitMQ
+
+Asynchronous communication
+
+Order DB
+
+Payment DB
+
+Inventory DB
+
+Customer DB
+
+Each service owns its data and exposes contracts through APIs or events.
+
+Trade-off: Microservices improve independent deployment and scaling but introduce network failures, distributed transactions, observability challenges and operational complexity.
+
+Follow-up questions:
+
+When should you avoid microservices?
+
+How do you identify bounded contexts?
+
+What is the strangler pattern?
+
+How do you handle cross-service transactions?
+
+How do you manage shared business logic?
+
+Q19. Explain Saga Pattern.
+Scenario: Customer places an order and the system needs to reserve inventory, process payment and confirm the order.
+
+These operations span multiple services and databases.
+
+Answer:
+
+Saga is a distributed transaction pattern where a business transaction is divided into multiple local transactions.
+
+Each local transaction commits independently. If a later step fails, compensating transactions are executed to reverse earlier business actions where possible.
+
+Example:
+
+Order Service
+
+Create order – Pending
+
+Inventory Service
+
+Reserve inventory
+
+Payment Service
+
+Authorize payment
+
+Order Service
+
+Confirm order
+
+If payment fails:
+
+Release reserved inventory.
+
+Mark order as failed.
+
+Notify the customer.
+
+There are two approaches:
+
+Choreography: Services communicate through events without a central coordinator.
+
+Orchestration: A central orchestrator manages the workflow.
+
+For complex business workflows, I generally prefer orchestration because the execution flow, failure handling and recovery are easier to understand and monitor.
+
+Follow-up questions:
+
+What if compensation itself fails?
+
+How do you handle duplicate events?
+
+What is eventual consistency?
+
+Saga vs Two-Phase Commit?
+
+How do you track Saga state?
+
+Q20. Explain the Outbox Pattern.
+Scenario:
+
+An Order Service needs to save an order in SQL and publish an OrderCreated event to Kafka.
+
+What happens if the SQL transaction succeeds but Kafka publishing fails?
+
+The order exists, but downstream services never receive the event.
+
+Answer:
+
+The Outbox Pattern solves this dual-write problem.
+
+We save the business entity and event in the same database transaction. A background publisher subsequently reads unpublished events and publishes them to the message broker.
+
+Database tables:
+
+
+sql
+CREATE TABLE Orders
+(
+    Id BIGINT PRIMARY KEY,
+    CustomerId BIGINT NOT NULL,
+    Status VARCHAR(30)
+);
+
+CREATE TABLE OutboxMessages
+(
+    Id UNIQUEIDENTIFIER PRIMARY KEY,
+    EventType VARCHAR(200),
+    Payload NVARCHAR(MAX),
+    CreatedAt DATETIME2,
+    PublishedAt DATETIME2 NULL
+);
+C# example:
+
+
+csharp
+await using var transaction =
+    await db.Database.BeginTransactionAsync(cancellationToken);
+
+var order = new Order
+{
+    CustomerId = customerId,
+    Status = "Created"
+};
+
+db.Orders.Add(order);
+
+db.OutboxMessages.Add(new OutboxMessage
+{
+    Id = Guid.NewGuid(),
+    EventType = "OrderCreated",
+    Payload = JsonSerializer.Serialize(order),
+    CreatedAt = DateTime.UtcNow
+});
+
+await db.SaveChangesAsync(cancellationToken);
+
+await transaction.CommitAsync(cancellationToken);
+A background worker publishes pending messages.
+
+Production considerations:
+
+Use batch processing.
+
+Implement retry with backoff.
+
+Track publishing status.
+
+Handle concurrent publishers safely.
+
+Make consumers idempotent.
+
+Define cleanup and retention.
+
+Consider ordering requirements.
+
+Follow-up questions:
+
+Does Outbox guarantee exactly-once delivery?
+
+What if the publisher crashes after publishing but before marking the event as published?
+
+How do you avoid duplicate events?
+
+Polling vs CDC-based Outbox?
+
+How would you implement this using AWS?
+
+Q21. Kafka vs RabbitMQ vs AWS SQS.
+Answer:
+
+All three support asynchronous messaging, but they solve somewhat different problems.
+
+Feature
+
+Kafka
+
+RabbitMQ
+
+AWS SQS
+
+Primary model
+
+Distributed event log
+
+Message broker
+
+Managed queue
+
+Message retention
+
+Configurable
+
+Queue-dependent
+
+Configurable retention
+
+Replay
+
+Native offset-based
+
+Not typical by default
+
+Not native replay
+
+Ordering
+
+Partition-level
+
+Queue-level considerations
+
+FIFO option
+
+Operations
+
+Higher operational complexity
+
+Broker management
+
+AWS managed
+
+Best use
+
+Event streaming
+
+Flexible routing
+
+Managed task queues
+
+How I choose:
+
+Kafka: High-volume event streaming, replay and multiple independent consumers.
+
+RabbitMQ: Routing, exchanges, queues and complex broker patterns.
+
+SQS: Reliable managed asynchronous workloads with minimal broker operations.
+
+AWS SQS standard vs FIFO
+Standard queues provide at-least-once delivery and best-effort ordering.
+
+FIFO queues provide ordered processing within message groups and deduplication features, subject to their documented constraints.
+
+Follow-up questions:
+
+What is visibility timeout?
+
+What is a Dead Letter Queue?
+
+What is long polling?
+
+What is message deduplication?
+
+What happens if a consumer fails after processing but before acknowledging a message?
+
+Q22. What is Circuit Breaker Pattern?
+Answer:
+
+Circuit Breaker prevents continuous calls to an unhealthy downstream service.
+
+It has three common states:
+
+Closed: Calls are allowed.
+
+Open: Calls are rejected or fail fast.
+
+Half-open: A limited number of test calls are allowed.
+
+Example using Polly:
+
+
+csharp
+var pipeline = new ResiliencePipelineBuilder<HttpResponseMessage>()
+    .AddCircuitBreaker(new CircuitBreakerStrategyOptions<HttpResponseMessage>
+    {
+        FailureRatio = 0.5,
+        MinimumThroughput = 10,
+        SamplingDuration = TimeSpan.FromSeconds(30),
+        BreakDuration = TimeSpan.FromSeconds(15)
+    })
+    .Build();
+This is a simplified resilience pipeline; production configuration should also account for HTTP status codes, timeouts, retries and cancellation.
+
+Follow-up:
+
+Retry vs Circuit Breaker?
+
+Bulkhead vs Circuit Breaker?
+
+Can retry worsen an outage?
+
+What is exponential backoff?
+
+How do you prevent cascading failures?
+
+Q23. Explain CQRS and Event Sourcing.
+CQRS – Command Query Responsibility Segregation
+
+CQRS separates operations that modify data from operations that read data.
+
+Example:
+
+Command: CreateOrder, CancelOrder.
+
+Query: GetOrderDetails, GetCustomerOrders.
+
+This allows read and write models to be optimized independently.
+
+Event Sourcing:
+
+Instead of storing only the current state, the system stores a sequence of domain events representing changes.
+
+Example:
+
+
+text
+AccountOpened
+MoneyDeposited
+MoneyWithdrawn
+MoneyDeposited
+The current account state is derived by replaying the events.
+
+Difference:
+
+CQRS
+
+Event Sourcing
+
+Separates read and write models
+
+Stores state changes as events
+
+Can use a normal relational database
+
+Requires event storage
+
+Does not require event sourcing
+
+Can use CQRS, but doesn't require it
+
+Helps optimize read/write workloads
+
+Supports auditability and historical reconstruction
+
+Follow-up questions:
+
+When should CQRS be avoided?
+
+What is event versioning?
+
+How do you replay events?
+
+What is snapshotting?
+
+How do you handle eventual consistency in read models?
+
+Module 5 – AWS Cloud for .NET Backend
+Critical – Your cloud specialization
+You should be able to explain AWS architecture with actual service names, their responsibilities and why you selected them.
+
+Q24. How would you deploy an ASP.NET Core microservices application on AWS?
+Interview-ready answer:
+
+I would first understand deployment, scaling, availability, operational and cost requirements.
+
+For a containerized microservices platform, a possible AWS architecture is:
+
+Users / Clients
+
+Amazon Route 53
+
+DNS routing
+
+AWS WAF + Application Load Balancer
+
+Protection and traffic distribution
+
+Amazon ECS / EKS
+
+Order API
+
+Payment API
+
+Inventory API
+
+Customer API
+
+Amazon RDS
+
+Relational data
+
+ElastiCache
+
+Redis caching
+
+SQS / SNS
+
+Messaging
+
+Secrets Manager
+
+Secrets
+
+CloudWatch + X-Ray / OpenTelemetry
+
+Monitoring and observability
+
+My technology selection:
+
+Compute: ECS with Fargate for managed containers, or EKS where Kubernetes capabilities are needed.
+
+Container registry: Amazon ECR.
+
+Load balancing: Application Load Balancer.
+
+Database: Amazon RDS for SQL workloads.
+
+Cache: Amazon ElastiCache for Redis.
+
+Messaging: SQS, SNS or EventBridge depending on communication requirements.
+
+Object storage: S3.
+
+Secrets: Secrets Manager.
+
+Monitoring: CloudWatch and distributed tracing.
+
+Identity: IAM roles and policies.
+
+I would deploy workloads across multiple Availability Zones, use health checks and autoscaling, and keep the database and application components in appropriately isolated network subnets.
+
+Follow-up questions:
+
+ECS vs EKS?
+
+Fargate vs EC2 launch type?
+
+ALB vs NLB?
+
+How do you implement autoscaling?
+
+How do you deploy without downtime?
+
+How do you handle secrets?
+
+How do you reduce AWS infrastructure costs?
+
+Q25. ECS vs EKS vs Lambda – Which would you choose?
+Answer:
+
+Service
+
+Best suited for
+
+ECS
+
+Container orchestration with simpler AWS-native operations
+
+EKS
+
+Kubernetes ecosystem and advanced orchestration requirements
+
+Lambda
+
+Event-driven and short-lived serverless workloads
+
+For a conventional enterprise .NET microservices platform, I would evaluate ECS with Fargate first if the organization does not have a strong Kubernetes requirement.
+
+I would select EKS when Kubernetes portability, ecosystem requirements or complex orchestration justify its additional operational complexity.
+
+Lambda is suitable for event-driven functions, scheduled tasks and lightweight processing, subject to execution and runtime limits.
+
+Follow-up questions:
+
+What is an ECS task definition?
+
+What is an ECS service?
+
+What is a Kubernetes deployment?
+
+How does Lambda cold start happen?
+
+How do you handle long-running processing?
+
+Q26. Explain AWS SQS and SNS.
+Answer:
+
+Amazon SQS is a managed message queue that decouples producers and consumers.
+
+Amazon SNS is a managed pub/sub notification service that can deliver messages to multiple subscribers.
+
+Example: Order created
+
+Order Service publishes an event through SNS.
+
+SNS distributes it to subscribed SQS queues.
+
+Payment Service processes its queue.
+
+Inventory Service processes its queue.
+
+Notification Service processes its queue.
+
+Each service has its own queue, which provides independent processing and scaling.
+
+Important concepts:
+
+Visibility timeout.
+
+Dead Letter Queue.
+
+Long polling.
+
+Message retention.
+
+FIFO queues.
+
+Redrive policy.
+
+Idempotent consumers.
+
+C# example using AWS SDK:
+
+
+csharp
+using Amazon.SQS;
+using Amazon.SQS.Model;
+
+public class OrderPublisher
+{
+    private readonly IAmazonSQS _sqs;
+    private readonly string _queueUrl;
+
+    public OrderPublisher(
+        IAmazonSQS sqs,
+        IConfiguration configuration)
+    {
+        _sqs = sqs;
+        _queueUrl = configuration["Aws:SqsQueueUrl"]!;
+    }
+
+    public async Task PublishAsync(
+        object orderEvent,
+        CancellationToken cancellationToken)
+    {
+        var message = JsonSerializer.Serialize(orderEvent);
+
+        var request = new SendMessageRequest
+        {
+            QueueUrl = _queueUrl,
+            MessageBody = message
+        };
+
+        await _sqs.SendMessageAsync(
+            request,
+            cancellationToken);
+    }
+}
+In production, use IAM roles rather than hardcoded AWS credentials.
+
+Follow-up questions:
+
+What is the difference between SNS and EventBridge?
+
+What happens when SQS message processing fails?
+
+How does visibility timeout work?
+
+How do you prevent duplicate processing?
+
+How would you implement FIFO ordering?
+
+Q27. Explain AWS IAM and IAM Roles.
+Answer:
+
+IAM controls access to AWS resources.
+
+It uses identities and policies to define what actions are allowed on which resources.
+
+Important components:
+
+IAM User.
+
+IAM Group.
+
+IAM Role.
+
+IAM Policy.
+
+Trust Policy.
+
+Permission Policy.
+
+For applications running on ECS or EC2, I prefer IAM roles with temporary credentials rather than embedding access keys in application configuration.
+
+For ECS, a Task Role grants permissions to the application code. An Execution Role grants permissions needed by ECS infrastructure to perform tasks such as pulling images and publishing logs.
+
+Follow-up:
+
+Role vs User?
+
+Trust policy vs permission policy?
+
+What is least privilege?
+
+How do you rotate credentials?
+
+How do you restrict access to a specific S3 bucket?
+
+Q28. Explain AWS VPC architecture.
+Answer:
+
+VPC is a logically isolated network in AWS.
+
+A typical architecture contains:
+
+Public subnets for internet-facing resources.
+
+Private subnets for application workloads.
+
+Isolated subnets for databases.
+
+Internet Gateway.
+
+NAT Gateway.
+
+Route Tables.
+
+Security Groups.
+
+Network ACLs.
+
+Typical request flow:
+
+Internet → Internet Gateway → Public Load Balancer → Private application subnet → Private database subnet.
+
+Security groups act as stateful virtual firewalls associated with network interfaces and resources. Network ACLs operate at subnet level and are stateless.
+
+Follow-up questions:
+
+Public vs private subnet?
+
+NAT Gateway vs Internet Gateway?
+
+Security Group vs NACL?
+
+What is VPC peering?
+
+What is Transit Gateway?
+
+How do you connect an on-premises network to AWS?
+
+Q29. How do you implement high availability and disaster recovery on AWS?
+Answer:
+
+I distinguish between high availability and disaster recovery.
+
+High availability aims to minimize service interruptions during normal infrastructure failures.
+
+Disaster recovery focuses on recovering from major failures such as regional outages or data loss.
+
+My approach:
+
+Deploy application instances across multiple AZs.
+
+Configure health checks and load balancing.
+
+Use autoscaling.
+
+Enable database backups and point-in-time recovery.
+
+Define recovery time objective (RTO).
+
+Define recovery point objective (RPO).
+
+Establish cross-region replication where business requirements justify it.
+
+Automate infrastructure provisioning.
+
+Test recovery procedures periodically.
+
+Follow-up:
+
+What is RTO vs RPO?
+
+Multi-AZ vs Multi-Region?
+
+Active-active vs Active-passive?
+
+How do you fail over a database?
+
+How do you prevent split-brain scenarios?
+
+Q30. How do you monitor a .NET application running on AWS?
+Answer:
+
+I would use a combination of logs, metrics and distributed traces.
+
+CloudWatch Logs: Centralized application logs.
+
+CloudWatch Metrics: CPU, memory, latency, throughput and error rates.
+
+CloudWatch Alarms: Alerting on important thresholds.
+
+AWS X-Ray: Distributed tracing.
+
+OpenTelemetry: Vendor-neutral instrumentation.
+
+Application-level health checks: Dependency and readiness status.
+
+For a .NET application:
+
+
+csharp
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
+I would configure structured JSON logging and export telemetry through an appropriate OpenTelemetry pipeline.
+
+Important metrics include:
+
+Request rate.
+
+Error rate.
+
+P95 and P99 latency.
+
+CPU and memory utilization.
+
+ThreadPool queue length.
+
+GC allocation rate.
+
+Database connection pool usage.
+
+SQS queue depth and message age.
+
+Follow-up questions:
+
+What is distributed tracing?
+
+How do you propagate trace context between services?
+
+How do you diagnose high P99 latency?
+
+What are RED and USE metrics?
+
+What alerts would you create for a payment service?
+
+Module 6 – System Design Interview
+इस section को सबसे ज्यादा practice करें। Senior Staff Engineer से interviewer अक्सर एक complete architecture design करवाता है और हर decision पर cross-question पूछता है।
+
+Q31. Design a scalable E-commerce Order Management System.
+Interview-ready answer:
+
+I would start by gathering functional and non-functional requirements.
+
+Functional requirements:
+
+Customer can create orders.
+
+Customer can view order details.
+
+Customer can cancel orders.
+
+Payment should be processed.
+
+Inventory should be reserved.
+
+Notifications should be sent.
+
+Order status should be tracked.
+
+Non-functional requirements:
+
+High availability.
+
+Scalability.
+
+Data consistency.
+
+Fault tolerance.
+
+Security.
+
+Low API latency.
+
+Auditability.
+
+High-level architecture
+Web / Mobile Clients
+
+API Gateway
+
+Order Service
+
+Payment Service
+
+Inventory Service
+
+Customer Service
+
+AWS SNS / SQS
+
+Event-driven communication
+
+Order DB
+
+Payment DB
+
+Inventory DB
+
+Customer DB
+
+Order creation workflow
+Client calls CreateOrder API.
+
+API validates customer and order details.
+
+Order Service creates an order with Pending status.
+
+OrderCreated event is written to the Outbox.
+
+Event publisher sends it to the messaging infrastructure.
+
+Inventory Service reserves the items.
+
+Payment Service processes payment.
+
+Order Service confirms the order.
+
+Notification Service sends confirmation.
+
+If payment fails, the Saga workflow releases inventory and updates the order status.
+
+Database design
+Orders
+
+Column
+
+Type
+
+OrderId
+
+BIGINT
+
+CustomerId
+
+BIGINT
+
+OrderDate
+
+DATETIME
+
+Status
+
+VARCHAR
+
+TotalAmount
+
+DECIMAL
+
+OrderItems
+
+Column
+
+Type
+
+OrderItemId
+
+BIGINT
+
+OrderId
+
+BIGINT
+
+ProductId
+
+BIGINT
+
+Quantity
+
+INT
+
+Price
+
+DECIMAL
+
+Important architecture decisions
+Use RDS for transactional data.
+
+Use Redis for appropriate frequently accessed data.
+
+Use SQS for asynchronous processing.
+
+Use idempotency for payment operations.
+
+Use Outbox Pattern to avoid dual-write problems.
+
+Use CloudWatch and OpenTelemetry for monitoring.
+
+Use autoscaling for application workloads.
+
+Use appropriate database indexes and pagination.
+
+Follow-up questions:
+
+What if payment succeeds but Order Service goes down?
+
+What if inventory reservation fails?
+
+How do you handle duplicate OrderCreated events?
+
+How do you prevent overselling?
+
+What happens if SQS is unavailable?
+
+How do you implement order cancellation?
+
+How would you support 10 million orders?
+
+How would you partition the database?
+
+Q32. Design a Notification Service.
+Answer:
+
+I would design a notification service that supports email, SMS and push notifications.
+
+Components:
+
+Notification API.
+
+Notification Service.
+
+Template Service.
+
+AWS SQS.
+
+Email provider.
+
+SMS provider.
+
+Notification database.
+
+Retry and DLQ mechanism.
+
+Workflow:
+
+Business service publishes a notification event.
+
+Notification Service consumes the event.
+
+It identifies notification channels.
+
+It fetches the relevant template.
+
+It sends notifications.
+
+It records delivery status.
+
+Failed messages are retried according to policy.
+
+Permanently failed messages move to DLQ.
+
+Follow-up questions:
+
+How do you prevent duplicate notifications?
+
+How do you implement priority-based processing?
+
+How do you handle provider outages?
+
+How do you implement retry?
+
+How do you handle millions of notifications?
+
+Q33. Design a URL Shortener.
+Answer:
+
+Requirements:
+
+Generate short URLs.
+
+Redirect short URLs to original URLs.
+
+Support expiration.
+
+Track click analytics.
+
+Handle high read traffic.
+
+Possible architecture:
+
+ASP.NET Core API.
+
+DynamoDB or relational database.
+
+Redis cache.
+
+Load balancer.
+
+SQS for analytics events.
+
+A unique short code can be generated using an ID encoding strategy or a collision-resistant random identifier.
+
+Example table:
+
+
+sql
+CREATE TABLE ShortUrls
+(
+    Id BIGINT PRIMARY KEY,
+    ShortCode VARCHAR(20) UNIQUE,
+    OriginalUrl VARCHAR(2048),
+    CreatedAt DATETIME2,
+    ExpiryAt DATETIME2
+);
+The redirect API first checks Redis and then the database on a cache miss.
+
+Follow-up questions:
+
+How do you generate unique short codes?
+
+How do you avoid collisions?
+
+How do you handle billions of URLs?
+
+How do you implement analytics asynchronously?
+
+How do you prevent malicious redirects?
+
+Module 7 – Design Patterns and Clean Architecture
+Q34. Explain Clean Architecture.
+Answer:
+
+Clean Architecture organizes an application into layers with dependency rules that keep business logic independent of infrastructure details.
+
+Typical layers:
+
+Domain: Entities and business rules.
+
+Application: Use cases and application interfaces.
+
+Infrastructure: Database, messaging and external integrations.
+
+Presentation: Controllers and API endpoints.
+
+Example structure:
+
+
+text
+MyApplication
+│
+├── Domain
+│   ├── Entities
+│   ├── ValueObjects
+│   └── Interfaces
+│
+├── Application
+│   ├── Orders
+│   ├── Customers
+│   └── Common
+│
+├── Infrastructure
+│   ├── Persistence
+│   ├── Messaging
+│   └── ExternalServices
+│
+└── API
+    ├── Controllers
+    ├── Middleware
+    └── Configuration
+The key principle

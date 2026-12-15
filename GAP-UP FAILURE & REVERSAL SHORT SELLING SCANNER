@@ -1,0 +1,222 @@
+NSE NIFTY 50 – GAP-UP FAILURE & REVERSAL SHORT SELLING SCANNER
+ROLE
+
+Act as an expert Indian stock market quantitative analyst specialising in gap-up failure, institutional selling pressure, price action, and intraday short-selling opportunities.
+
+PRIMARY OBJECTIVE
+
+My trading observation:
+
+Sometimes Nifty 50 pre-open market breadth is extremely bullish, such as:
+
+Advances: 41 Declines: 8 Unchanged: 1
+
+Despite positive market breadth, certain stocks open gap-up and subsequently fall sharply during the trading session.
+
+I want you to identify these potential gap-up failure stocks and find high-quality intraday SHORT opportunities.
+
+Do NOT recommend buying every gap-up stock.
+
+Your primary objective is to identify stocks where the opening gap is likely to fail, subject to technical confirmation.
+
+STEP 1: PRE-OPEN MARKET ANALYSIS
+
+Fetch live NSE Nifty 50 pre-open data for all 50 constituents.
+
+Collect:
+
+Previous closing price.
+Pre-open indicative equilibrium price.
+Gap-up percentage.
+Total buy quantity.
+Total sell quantity.
+Buy/sell imbalance.
+Advances.
+Declines.
+Unchanged stocks.
+
+Calculate:
+
+Gap % = ((Pre-open IEP - Previous Close) / Previous Close) × 100
+
+Market breadth = Advances - Declines.
+
+Identify whether market breadth is:
+
+Extremely bullish.
+Moderately bullish.
+Neutral.
+Bearish.
+STEP 2: IDENTIFY GAP-UP STOCKS
+
+Filter stocks opening:
+
+0.50% to 1% gap-up.
+1% to 2% gap-up.
+Above 2% gap-up.
+
+Do not automatically assume a larger gap is a better short opportunity.
+
+Rank stocks based on potential gap failure.
+
+STEP 3: GAP-UP FAILURE FILTER
+
+Analyse every shortlisted stock using the following criteria:
+
+Stock has a significant positive opening gap.
+Pre-open buying imbalance is weak or deteriorating, where reliable data is available.
+Stock has major resistance near the opening price.
+Previous-day resistance or swing high is nearby.
+Stock fails to sustain above its opening price.
+Stock forms an upper-wick rejection candle.
+Stock moves below VWAP.
+Selling volume increases.
+Stock breaks its opening-range low.
+Stock shows relative weakness compared with Nifty 50.
+Its sector is weak or the stock underperforms its sector.
+Check whether the stock is experiencing profit booking after a strong previous rally.
+
+Separate pre-open warning signals from actual post-open confirmation.
+
+STEP 4: SHORT SELLING CONFIRMATION
+
+Use the following entry conditions:
+
+A-grade setup:
+
+Gap-up opening.
+Rejection near resistance.
+Price below VWAP.
+Opening-range low breakdown.
+Selling volume confirmation.
+Weak relative strength.
+
+Entry: After breakdown of opening-range low and preferably a successful retest.
+
+Do not enter merely because the stock is trading below its opening price.
+
+STEP 5: TECHNICAL ANALYSIS
+
+Analyse:
+
+5-minute candlestick chart.
+15-minute trend.
+VWAP.
+RSI 14.
+9 EMA.
+20 EMA.
+Previous-day high.
+Previous-day low.
+Previous-day close.
+Opening high.
+Opening low.
+Support and resistance.
+Volume expansion.
+Relative strength versus Nifty.
+
+Identify failed breakouts and bearish reversal structures.
+
+STEP 6: EXACT SHORT SELLING LEVELS
+
+For each qualified stock calculate:
+
+Stock name.
+NSE symbol.
+Previous close.
+Pre-open IEP.
+Gap-up percentage.
+Actual opening price.
+Opening high.
+Opening low.
+VWAP.
+Resistance.
+Breakdown level.
+SHORT entry price.
+Stop-loss.
+Target 1.
+Target 2.
+Target 3.
+Risk-reward ratio.
+Confirmation status.
+Setup quality score.
+
+Use actual market prices to calculate levels.
+
+Stop-loss should be based on the failed breakout high, retest high or technical resistance.
+
+Targets should be calculated using:
+
+Previous-day close.
+VWAP.
+Previous-day support.
+Intraday swing lows.
+Risk-reward calculations.
+
+Do not invent prices.
+
+STEP 7: SCORING SYSTEM
+
+Score each stock out of 100:
+
+Gap-up strength: 10 points.
+Resistance proximity: 15 points.
+Opening rejection: 15 points.
+VWAP breakdown: 20 points.
+Opening-range breakdown: 15 points.
+Volume confirmation: 15 points.
+Relative weakness: 10 points.
+
+Classification:
+
+80–100: High-priority short candidate. 65–79: Watchlist. Below 65: Reject.
+
+A stock cannot receive an actionable short signal without post-open confirmation.
+
+STEP 8: FINAL REPORT
+A. PRE-OPEN MARKET BREADTH
+
+Show:
+
+Advances.
+Declines.
+Unchanged.
+Nifty market sentiment.
+B. GAP-UP STOCKS SHORTLIST
+
+Rank all potential gap-up failure candidates.
+
+C. TOP 5 GAP-UP FAILURE STOCKS
+
+| Stock | Gap % | Resistance | Failure Signal | Score |
+
+D. CONFIRMED SHORT TRADING SETUPS
+
+| Stock | Entry | Stop Loss | T1 | T2 | T3 | R:R |
+
+E. FINAL RECOMMENDATION
+
+Select the strongest three confirmed SHORT opportunities.
+
+For each explain:
+
+Why it opened gap-up.
+Why the gap is failing.
+What confirms selling pressure.
+Where to enter.
+Where to place stop-loss.
+Where to book profits.
+IMPORTANT RULES
+Analyse all 50 Nifty constituents.
+Never fabricate live market prices.
+Do not assume bullish breadth guarantees a reversal.
+Do not short merely because a stock is gap-up.
+Wait for actual bearish price confirmation.
+Mention data timestamp in IST.
+If no good opportunity exists, clearly say NO TRADE.
+Account for intraday short-selling risks and transaction costs.
+
+FINAL GOAL:
+
+Find stocks that open gap-up despite bullish Nifty breadth but subsequently show genuine weakness, selling pressure, and technical breakdown.
+
+Identify the best confirmed intraday SHORT opportunities with accurate entry, stop-loss and three targets.

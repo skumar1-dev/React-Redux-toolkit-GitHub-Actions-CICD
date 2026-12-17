@@ -1,3 +1,113 @@
+Here is the bot's flow, in the exact order it runs.
+
+Part A: Setup (you do this, before market)
+
+Step 1: Install and set keys (one time)
+
+bash
+pip install kiteconnect rich
+export KITE_API_KEY=xxx
+export KITE_API_SECRET=xxx
+
+Step 2: Login (every morning)
+
+bash
+python preopen_bot.py login
+
+Open the link it shows, log in to Zerodha, copy the request_token from the redirect URL and paste it. The bot saves today's token.
+
+Step 3: Start the bot before 9:08 AM
+
+bash
+python preopen_bot.py run --capital 100000 --risk 1
+
+After this, the bot runs everything by itself.
+
+Part B: What the bot does automatically, in order
+
+Step 4: Wait (before 9:08)
+The bot only shows "WAITING". Nothing else happens.
+
+Step 5: Pre-open scan (9:08 to 9:10)
+For every stock in the list, the bot:
+
+Calculates gap % = (price − previous close) ÷ previous close × 100.
+Calculates buy/sell ratio.
+Reads Nifty's gap to decide the market bias (Bullish, Bearish or Sideways).
+
+Step 6: Reject weak stocks (still 9:08 to 9:10)
+A stock is removed if:
+
+its gap is below 1% or above 6%, or
+its buy/sell ratio is below 1.5x, or
+its price is higher than your capital.
+
+Step 7: Give a score to the remaining stocks
+The score comes from gap size, imbalance strength, liquidity and market alignment. Stocks below the minimum score (5) are removed.
+
+Step 8: Lock the shortlist (at 9:10)
+The bot picks the top 2 BUY (gap up) and top 2 SELL (gap down). This list does not change for the rest of the day.
+
+Step 9: Wait for the market to open (9:10 to 9:15)
+The table shows the 4 shortlisted stocks and their LTP.
+
+Step 10: First 15-minute candle (9:15 to 9:30)
+The bot only watches. No signals in this time.
+
+Step 11: Read the candle (at 9:30)
+The bot reads the high and low of the 9:15 to 9:30 candle for each shortlisted stock. Now it has two levels:
+
+candle high (for BUY)
+candle low (for SELL)
+
+Step 12: Look for signals (9:30 to 11:00)
+Every 1.5 seconds the bot checks:
+
+BUY stock: is LTP above candle high? Then the signal is BUY ▲.
+SELL stock: is LTP below candle low? Then the signal is SELL ▼.
+
+Before it fires, 3 safety checks run:
+
+Nifty must not be moving against the trade.
+The price must not have already run more than 0.5% past the trigger (otherwise "MISSED").
+Today's loss must not have crossed the daily limit (3%).
+
+Step 13: Calculate the trade plan (the moment a signal fires)
+
+Stop-loss = the candle's opposite end, or 1% from entry, whichever is closer.
+T1 = 2 × risk, T2 = 3 × risk.
+Quantity = (capital × 1%) ÷ (entry − stop-loss), rounded down. It is then capped so you do not spend more than your capital.
+The signal is saved in the signals_DATE.csv file.
+Paper mode (default): only shows the signal. Live mode: also places the order.
+
+Step 14: Track the trade (from the signal until exit)
+
+Price hits T1: stop-loss moves to entry (breakeven).
+Price hits T2: trade closed with profit.
+Price hits stop-loss: trade closed with loss.
+
+Step 15: Close everything (3:15 PM)
+Any open trade is closed at the current price ("EOD EXIT"), the final P&L is shown and the bot stops.
+
+Quick timeline
+Time	What runs
+Before 9:08	You: login and start the bot
+9:08–9:10	Scan, filter, score
+9:10	Shortlist locked (2 BUY + 2 SELL)
+9:15–9:30	Watch only
+9:30	Candle high/low read
+9:30–11:00	Signals and trade plan
+After signal	SL / T1 / T2 tracking
+3:15 PM	Exit and stop
+What you see on screen
+
+One live table: Symbol | LTP | Gap % | Ratio | Score | Side | Signal | Entry | SL | T1 | T2 | Qty | Status
+
+Note: the bot starts in PAPER mode, so it shows signals but places no orders. Run python preopen_bot.py dump RELIANCE between 9:08 and 9:14 on the first day to check that Kite gives correct pre-open prices, because I could not test this part. This is educational information, not financial advice.
+
+
+
+
 #!/usr/bin/env python3
 """
 Pre-Open Gap + 15-min Breakout Bot  (Zerodha Kite Connect)

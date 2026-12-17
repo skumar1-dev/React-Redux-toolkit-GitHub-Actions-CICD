@@ -1,0 +1,495 @@
+#!/usr/bin/env python3
+"""
+Pre-Open Gap + 15-min Breakout Bot  (Zerodha Kite Connect)
+
+Strategy (same as the prompt):
+  9:08-9:10  scan pre-open: gap %, buy/sell imbalance, liquidity, market bias
+  9:10       lock shortlist: top N BUY (gap up) and top N SELL (gap down)
+  9:15-9:30  first 15-min candle forms (WAIT)
+  9:30+      BUY if LTP > candle high, SELL if LTP < candle low
+             SL = min(candle opposite end, sl_pct from entry)
+             T1 = 2R, T2 = 3R, qty = capital * risk% / risk-per-share
+  Monitors SL / T1 / T2 and prints a live table.
+
+DEFAULT MODE = PAPER (signals only, no orders). Live orders need --live AND
+the env var I_UNDERSTAND_THE_RISK=yes.
+
+Setup:
+  pip install kiteconnect rich
+  export KITE_API_KEY=...   KITE_API_SECRET=...
+  python preopen_bot.py login      # once per day
+  python preopen_bot.py dump RELIANCE   # check what Kite returns in pre-open
+  python preopen_bot.py run        # paper mode
+"""
+
+import os
+import sys
+import csv
+import json
+import math
+import time
+import argparse
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, date, time as dtime, timedelta
+from typing import Dict, List, Optional
+from zoneinfo import ZoneInfo
+
+from kiteconnect import KiteConnect
+from rich.console import Console, Group
+from rich.live import Live
+from rich.panel import Panel
+from rich.table import Table
+
+IST = ZoneInfo("Asia/Kolkata")
+TOKEN_FILE = ".kite_token.json"
+NIFTY_KEY = "NSE:NIFTY 50"
+
+# Edit this list. Keep only liquid Nifty 50 / F&O stocks.
+DEFAULT_UNIVERSE = [
+    "RELIANCE", "HDFCBANK", "ICICIBANK", "INFY", "TCS", "SBIN", "AXISBANK",
+    "KOTAKBANK", "LT", "ITC", "BHARTIARTL", "HINDUNILVR", "BAJFINANCE",
+    "MARUTI", "SUNPHARMA", "TATASTEEL", "NTPC", "POWERGRID", "ONGC",
+    "COALINDIA", "M&M", "ADANIPORTS", "ASIANPAINT", "HCLTECH", "WIPRO",
+    "TECHM", "ULTRACEMCO", "TITAN", "JSWSTEEL", "INDUSINDBK",
+]
+
+
+# ----------------------------------------------------------------- config
+@dataclass
+class Config:
+    capital: float = 100000.0
+    risk_pct: float = 1.0            # max loss per trade, % of capital
+    max_daily_loss_pct: float = 3.0  # stop new signals after this loss
+    picks_per_side: int = 2
+
+    min_gap: float = 1.0             # % filters
+    max_gap: float = 6.0
+    min_ratio: float = 1.5           # buy/sell qty imbalance
+    min_score: float = 5.0           # news cannot be automated -> max score 8
+    bias_threshold: float = 0.3      # Nifty gap % for bullish/bearish
+
+    sl_pct: float = 1.0              # max SL distance from entry (%)
+    min_sl_pct: float = 0.2          # avoid absurdly tight stops
+    rr_t1: float = 2.0
+    rr_t2: float = 3.0
+    max_chase_pct: float = 0.5       # skip if price already ran this far past trigger
+
+    scan_start: dtime = dtime(9, 8)
+    lock_time: dtime = dtime(9, 10)
+    candle_end: dtime = dtime(9, 30)
+    entry_cutoff: dtime = dtime(11, 0)
+    exit_time: dtime = dtime(15, 15)
+
+    poll_seconds: float = 1.5        # Kite quote limit is ~1 req/sec
+    live_orders: bool = False
+    universe: List[str] = field(default_factory=lambda: list(DEFAULT_UNIVERSE))
+
+
+# ------------------------------------------------------------------ model
+@dataclass
+class Row:
+    symbol: str
+    token: int = 0
+    ltp: float = 0.0
+    prev_close: float = 0.0
+    gap: float = 0.0
+    buy_q: int = 0
+    sell_q: int = 0
+    ratio: float = 0.0
+    liquidity: int = 0
+    score: float = 0.0
+    side: str = ""
+    reject: str = ""
+
+    c_high: Optional[float] = None
+    c_low: Optional[float] = None
+    candle_note: str = ""
+
+    signal: str = ""      # "", BUY, SELL, SKIP, MISSED
+    entry: float = 0.0
+    sl: float = 0.0
+    t1: float = 0.0
+    t2: float = 0.0
+    qty: int = 0
+    status: str = ""      # ACTIVE, T1 HIT, SL HIT, T2 HIT, EOD EXIT
+    t1_hit: bool = False
+    pnl: float = 0.0
+    closed: bool = False
+
+
+# ---------------------------------------------------------------- helpers
+def now_ist() -> datetime:
+    return datetime.now(IST)
+
+
+def load_kite() -> KiteConnect:
+    api_key = os.environ.get("KITE_API_KEY")
+    if not api_key:
+        sys.exit("Set KITE_API_KEY and KITE_API_SECRET first.")
+    kite = KiteConnect(api_key=api_key)
+    try:
+        with open(TOKEN_FILE) as f:
+            saved = json.load(f)
+    except FileNotFoundError:
+        sys.exit("No token found. Run: python preopen_bot.py login")
+    if saved.get("date") != str(date.today()):
+        sys.exit("Token is from an older day. Run: python preopen_bot.py login")
+    kite.set_access_token(saved["access_token"])
+    return kite
+
+
+def do_login() -> None:
+    api_key = os.environ.get("KITE_API_KEY")
+    api_secret = os.environ.get("KITE_API_SECRET")
+    if not api_key or not api_secret:
+        sys.exit("Set KITE_API_KEY and KITE_API_SECRET first.")
+    kite = KiteConnect(api_key=api_key)
+    print("1) Open this URL, log in, then copy request_token from the redirect URL:\n")
+    print(kite.login_url(), "\n")
+    request_token = input("2) Paste request_token here: ").strip()
+    data = kite.generate_session(request_token, api_secret=api_secret)
+    with open(TOKEN_FILE, "w") as f:
+        json.dump({"date": str(date.today()), "access_token": data["access_token"]}, f)
+    print("Login OK. Token saved for today.")
+
+
+def bias_from_change(chg: float, th: float) -> str:
+    if chg >= th:
+        return "BULLISH"
+    if chg <= -th:
+        return "BEARISH"
+    return "SIDEWAYS"
+
+
+# ----------------------------------------------------------- pre-open scan
+def analyse(quotes: dict, cfg: Config, bias: str) -> List[Row]:
+    rows: List[Row] = []
+    for sym in cfg.universe:
+        q = quotes.get(f"NSE:{sym}")
+        if not q:
+            continue
+        ltp = float(q.get("last_price") or 0)
+        pc = float((q.get("ohlc") or {}).get("close") or 0)
+        if ltp <= 0 or pc <= 0:
+            continue
+        r = Row(symbol=sym, token=q.get("instrument_token", 0), ltp=ltp, prev_close=pc)
+        r.gap = (ltp - pc) / pc * 100
+        r.buy_q = int(q.get("buy_quantity") or 0)
+        r.sell_q = int(q.get("sell_quantity") or 0)
+        r.side = "BUY" if r.gap > 0 else "SELL"
+        num, den = (r.buy_q, r.sell_q) if r.side == "BUY" else (r.sell_q, r.buy_q)
+        r.ratio = (num / den) if den > 0 else (99.0 if num > 0 else 0.0)
+
+        # hard filters
+        if abs(r.gap) < cfg.min_gap:
+            r.reject = "gap < min"
+        elif abs(r.gap) > cfg.max_gap:
+            r.reject = "extreme gap"
+        elif r.ratio < cfg.min_ratio:
+            r.reject = "weak imbalance"
+        elif ltp > cfg.capital:
+            r.reject = "price > capital"
+        rows.append(r)
+
+    # liquidity proxy = total pending qty, ranked within the universe
+    ranked = sorted(rows, key=lambda x: x.buy_q + x.sell_q)
+    n = len(ranked)
+    for i, r in enumerate(ranked):
+        r.liquidity = 2 if i >= 2 * n / 3 else (1 if i >= n / 3 else 0)
+
+    for r in rows:
+        if r.reject:
+            continue
+        s = 0.0
+        ag = abs(r.gap)
+        s += 2 if 2 <= ag <= 4 else 1                       # gap size
+        s += 2 if r.ratio >= 3 else (1.5 if r.ratio >= 2 else 1)  # imbalance
+        s += r.liquidity                                    # liquidity
+        aligned = (r.side == "BUY" and bias == "BULLISH") or (r.side == "SELL" and bias == "BEARISH")
+        opposed = (r.side == "BUY" and bias == "BEARISH") or (r.side == "SELL" and bias == "BULLISH")
+        s += 0 if opposed else (2 if aligned else 1)        # market alignment
+        # news: not available via Kite -> 0 (check manually)
+        r.score = s
+        if s < cfg.min_score:
+            r.reject = f"score {s:.1f} < {cfg.min_score}"
+    return rows
+
+
+def pick_shortlist(rows: List[Row], cfg: Config) -> Dict[str, Row]:
+    out: Dict[str, Row] = {}
+    for side in ("BUY", "SELL"):
+        cands = [r for r in rows if r.side == side and not r.reject]
+        cands.sort(key=lambda x: (x.score, x.ratio), reverse=True)
+        for r in cands[: cfg.picks_per_side]:
+            out[r.symbol] = r
+    return out
+
+
+# ---------------------------------------------------------- candle + signal
+def fetch_first_candle(kite: KiteConnect, r: Row, quote: dict) -> None:
+    today = date.today()
+    try:
+        data = kite.historical_data(
+            r.token,
+            datetime.combine(today, dtime(9, 15)),
+            datetime.combine(today, dtime(9, 29)),
+            "15minute",
+        )
+        if data:
+            r.c_high, r.c_low = float(data[0]["high"]), float(data[0]["low"])
+            r.candle_note = "15m candle"
+            return
+    except Exception as e:  # historical API may not be on your plan
+        logging.warning("historical_data failed for %s: %s", r.symbol, e)
+    ohlc = quote.get("ohlc") or {}
+    r.c_high, r.c_low = float(ohlc.get("high") or 0), float(ohlc.get("low") or 0)
+    r.candle_note = "day H/L (approx)"
+
+
+def try_signal(r: Row, cfg: Config, bias_now: str, realized: float) -> None:
+    if r.signal or r.c_high is None or not r.c_high or not r.c_low:
+        return
+    if realized <= -cfg.capital * cfg.max_daily_loss_pct / 100:
+        return
+    # invalidation: Nifty moving against the trade
+    if (r.side == "BUY" and bias_now == "BEARISH") or (r.side == "SELL" and bias_now == "BULLISH"):
+        return
+
+    if r.side == "BUY" and r.ltp > r.c_high:
+        trigger = r.c_high
+    elif r.side == "SELL" and r.ltp < r.c_low:
+        trigger = r.c_low
+    else:
+        return
+
+    if abs(r.ltp - trigger) / trigger * 100 > cfg.max_chase_pct:
+        r.signal = "MISSED"
+        return
+
+    entry = r.ltp
+    candle_risk = (entry - r.c_low) if r.side == "BUY" else (r.c_high - entry)
+    risk = min(candle_risk, entry * cfg.sl_pct / 100)
+    risk = max(risk, entry * cfg.min_sl_pct / 100)
+
+    qty = math.floor(cfg.capital * cfg.risk_pct / 100 / risk)
+    qty = min(qty, math.floor(cfg.capital / entry))   # capital check (no leverage)
+    if qty < 1:
+        r.signal = "SKIP"
+        return
+
+    sign = 1 if r.side == "BUY" else -1
+    r.entry = entry
+    r.sl = round(entry - sign * risk, 2)
+    r.t1 = round(entry + sign * cfg.rr_t1 * risk, 2)
+    r.t2 = round(entry + sign * cfg.rr_t2 * risk, 2)
+    r.qty = qty
+    r.signal = r.side
+    r.status = "ACTIVE"
+
+
+def manage_position(r: Row, cfg: Config) -> float:
+    """Returns newly realized P&L (0 if nothing closed)."""
+    if r.signal not in ("BUY", "SELL") or r.closed:
+        return 0.0
+    sign = 1 if r.signal == "BUY" else -1
+    hit_sl = r.ltp <= r.sl if sign == 1 else r.ltp >= r.sl
+    hit_t1 = r.ltp >= r.t1 if sign == 1 else r.ltp <= r.t1
+    hit_t2 = r.ltp >= r.t2 if sign == 1 else r.ltp <= r.t2
+
+    if hit_sl:
+        r.closed = True
+        r.status = "SL HIT" if not r.t1_hit else "BE EXIT"
+        r.pnl = (r.sl - r.entry) * sign * r.qty
+        return r.pnl
+    if hit_t2:
+        r.closed = True
+        r.status = "T2 HIT"
+        r.pnl = (r.t2 - r.entry) * sign * r.qty
+        return r.pnl
+    if hit_t1 and not r.t1_hit:
+        r.t1_hit = True
+        r.sl = r.entry          # move stop to breakeven after T1
+        r.status = "T1 HIT (SL->BE)"
+    return 0.0
+
+
+def place_orders(kite: KiteConnect, r: Row) -> None:
+    """LIVE only: market entry + SL-M protective order (MIS)."""
+    tx_in = kite.TRANSACTION_TYPE_BUY if r.signal == "BUY" else kite.TRANSACTION_TYPE_SELL
+    tx_out = kite.TRANSACTION_TYPE_SELL if r.signal == "BUY" else kite.TRANSACTION_TYPE_BUY
+    kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
+                     tradingsymbol=r.symbol, transaction_type=tx_in, quantity=r.qty,
+                     product=kite.PRODUCT_MIS, order_type=kite.ORDER_TYPE_MARKET)
+    kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
+                     tradingsymbol=r.symbol, transaction_type=tx_out, quantity=r.qty,
+                     product=kite.PRODUCT_MIS, order_type=kite.ORDER_TYPE_SLM,
+                     trigger_price=r.sl)
+
+
+# ------------------------------------------------------------------ render
+def fmt(v: float, d: int = 2) -> str:
+    return f"{v:,.{d}f}" if v else "-"
+
+
+def render(rows: List[Row], phase: str, bias: str, nifty_chg: float,
+           cfg: Config, realized: float) -> Group:
+    mode = "[bold red]LIVE[/]" if cfg.live_orders else "[bold green]PAPER[/]"
+    pnl_col = "green" if realized >= 0 else "red"
+    head = (f"{now_ist():%d-%b-%Y %H:%M:%S}  |  Phase: [bold]{phase}[/]  |  "
+            f"Nifty: {nifty_chg:+.2f}% ({bias})  |  Mode: {mode}  |  "
+            f"Realized P&L: [bold {pnl_col}]Rs {realized:,.0f}[/]")
+
+    t = Table(show_lines=False, header_style="bold cyan")
+    for c in ("Symbol", "LTP", "Gap %", "B/S ratio", "Score", "Side", "Signal",
+              "Entry", "SL", "T1", "T2", "Qty", "Status"):
+        t.add_column(c, justify="left" if c in ("Symbol", "Side", "Signal", "Status") else "right")
+
+    for r in rows:
+        if r.signal == "BUY":
+            sig = "[bold green]BUY ▲[/]"
+        elif r.signal == "SELL":
+            sig = "[bold red]SELL ▼[/]"
+        elif r.signal in ("SKIP", "MISSED"):
+            sig = f"[yellow]{r.signal}[/]"
+        else:
+            sig = "WAIT" if not r.reject else "-"
+        status = r.status or (r.reject if r.reject else "")
+        gap_col = "green" if r.gap > 0 else "red"
+        t.add_row(r.symbol, fmt(r.ltp), f"[{gap_col}]{r.gap:+.2f}[/]", f"{r.ratio:.1f}x",
+                  f"{r.score:.1f}", r.side, sig, fmt(r.entry), fmt(r.sl), fmt(r.t1),
+                  fmt(r.t2), str(r.qty) if r.qty else "-", status)
+    foot = "Educational tool, not advice. Verify news manually before trading."
+    return Group(Panel(head), t, foot)
+
+
+def log_signal(r: Row) -> None:
+    path = f"signals_{date.today():%Y%m%d}.csv"
+    new = not os.path.exists(path)
+    with open(path, "a", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(["time", "symbol", "side", "entry", "sl", "t1", "t2", "qty", "gap%", "score"])
+        w.writerow([f"{now_ist():%H:%M:%S}", r.symbol, r.signal, r.entry, r.sl,
+                    r.t1, r.t2, r.qty, round(r.gap, 2), r.score])
+
+
+# -------------------------------------------------------------------- main
+def run(cfg: Config) -> None:
+    kite = load_kite()
+    console = Console()
+    keys = [f"NSE:{s}" for s in cfg.universe] + [NIFTY_KEY]
+
+    shortlist: Dict[str, Row] = {}
+    locked = False
+    candle_done = False
+    realized = 0.0
+    last_rows: List[Row] = []
+
+    with Live(console=console, refresh_per_second=2) as live:
+        while True:
+            t = now_ist().time()
+            try:
+                quotes = kite.quote(keys)
+            except Exception as e:
+                logging.warning("quote error: %s", e)
+                time.sleep(cfg.poll_seconds)
+                continue
+
+            nq = quotes.get(NIFTY_KEY, {})
+            n_ltp = float(nq.get("last_price") or 0)
+            n_pc = float((nq.get("ohlc") or {}).get("close") or 0)
+            nifty_chg = (n_ltp - n_pc) / n_pc * 100 if n_ltp and n_pc else 0.0
+            bias = bias_from_change(nifty_chg, cfg.bias_threshold)
+
+            if t < cfg.scan_start:
+                phase = f"WAITING for {cfg.scan_start:%H:%M}"
+                live.update(render([], phase, bias, nifty_chg, cfg, realized))
+                time.sleep(5)
+                continue
+
+            if not locked:
+                rows = analyse(quotes, cfg, bias)
+                last_rows = sorted(rows, key=lambda x: (not x.reject, x.score), reverse=True)[:12]
+                if t >= cfg.lock_time:
+                    shortlist = pick_shortlist(rows, cfg)
+                    locked = True
+                    logging.info("Shortlist locked: %s", list(shortlist))
+                else:
+                    live.update(render(last_rows, "PRE-OPEN SCAN", bias, nifty_chg, cfg, realized))
+                    time.sleep(cfg.poll_seconds)
+                    continue
+
+            # refresh LTPs of shortlist
+            for sym, r in shortlist.items():
+                q = quotes.get(f"NSE:{sym}")
+                if q:
+                    r.ltp = float(q.get("last_price") or r.ltp)
+
+            if t < dtime(9, 15):
+                phase = "SHORTLIST LOCKED - waiting for open"
+            elif t < cfg.candle_end:
+                phase = "FIRST 15-MIN CANDLE FORMING (no entry)"
+            else:
+                if not candle_done:
+                    for sym, r in shortlist.items():
+                        fetch_first_candle(kite, r, quotes.get(f"NSE:{sym}", {}))
+                    candle_done = True
+                phase = "SIGNAL WATCH" if t < cfg.entry_cutoff else "MANAGING POSITIONS"
+
+                for r in shortlist.values():
+                    if t < cfg.entry_cutoff and not r.signal:
+                        try_signal(r, cfg, bias, realized)
+                        if r.signal in ("BUY", "SELL"):
+                            log_signal(r)
+                            console.bell()
+                            if cfg.live_orders:
+                                try:
+                                    place_orders(kite, r)
+                                except Exception as e:
+                                    r.status = f"ORDER FAIL: {e}"
+                    realized += manage_position(r, cfg)
+
+            if t >= cfg.exit_time:
+                for r in shortlist.values():
+                    if r.signal in ("BUY", "SELL") and not r.closed:
+                        sign = 1 if r.signal == "BUY" else -1
+                        r.pnl = (r.ltp - r.entry) * sign * r.qty
+                        realized += r.pnl
+                        r.closed, r.status = True, "EOD EXIT"
+                live.update(render(list(shortlist.values()), "MARKET CLOSING - DONE",
+                                   bias, nifty_chg, cfg, realized))
+                break
+
+            live.update(render(list(shortlist.values()), phase, bias, nifty_chg, cfg, realized))
+            time.sleep(cfg.poll_seconds)
+
+
+def dump(symbol: str) -> None:
+    """Print the raw quote so you can verify what Kite returns during pre-open."""
+    kite = load_kite()
+    print(json.dumps(kite.quote([f"NSE:{symbol}"]), indent=2, default=str))
+
+
+if __name__ == "__main__":
+    logging.basicConfig(filename="bot.log", level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    ap = argparse.ArgumentParser(description="Pre-open gap + breakout bot (Kite Connect)")
+    ap.add_argument("cmd", choices=["login", "run", "dump"])
+    ap.add_argument("symbol", nargs="?", default="RELIANCE")
+    ap.add_argument("--capital", type=float, default=100000)
+    ap.add_argument("--risk", type=float, default=1.0, help="risk per trade, %% of capital")
+    ap.add_argument("--live", action="store_true", help="place real orders (needs env confirm)")
+    a = ap.parse_args()
+
+    if a.cmd == "login":
+        do_login()
+    elif a.cmd == "dump":
+        dump(a.symbol)
+    else:
+        cfg = Config(capital=a.capital, risk_pct=a.risk)
+        if a.live:
+            if os.environ.get("I_UNDERSTAND_THE_RISK") != "yes":
+                sys.exit("Live mode blocked. Set I_UNDERSTAND_THE_RISK=yes to enable.")
+            cfg.live_orders = True
+        run(cfg)

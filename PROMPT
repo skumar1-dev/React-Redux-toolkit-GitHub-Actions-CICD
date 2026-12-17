@@ -1,0 +1,303 @@
+Tum ek experienced intraday market analyst ho (Indian market, NSE). Neeche mere paas aaj ka pre-open data hai. Isko analyse karke batao ki kaun se 2 stocks buy-side (long) aur kaun se 2 stocks sell-side (short) ke liye sabse achhe candidates hain.
+
+DATA:
+[Yahan NSE pre-open data paste karein: Symbol, Prev Close, IEP, Change %, Final Qty / IEQ, Total Buy Qty, Total Sell Qty]
+
+MARKET CONTEXT:
+- GIFT Nifty: [value / % change]
+- Nifty pre-open IEP: [value / gap %]
+- Global cues (US market, Asia): [short note]
+- Aaj ki major news / results (agar pata ho): [note]
+
+FILTER RULES:
+1. Sirf Nifty 50 / F&O stocks consider karo, illiquid stocks ignore karo.
+2. Gap 1% se kam ya 6% se zyada wale stocks skip karo (ya alag flag karo).
+3. IEQ low ho to stock reject karo.
+4. Buy qty vs Sell qty ka ratio check karo (demand/supply imbalance).
+5. Stock ka gap Nifty ki direction ke saath match kare to preference do.
+6. Agar gap bina news ka hai, to use "gap fill risk" ke saath flag karo.
+
+OUTPUT FORMAT (table mein):
+Har stock ke liye:
+- Symbol
+- Side (Buy / Sell)
+- Gap % aur IEP
+- Buy/Sell qty imbalance
+- Kyun select kiya (2-3 lines)
+- Entry trigger (jaise: pehli 15-min candle ka high/low break)
+- Stop-loss level (logic ke saath)
+- Target (risk:reward 1:2 ya better)
+- Risk / confidence (Low / Medium / High)
+
+Last mein:
+- 3-4 lines mein market ka overall bias (bullish / bearish / sideways)
+- Un stocks ki list jo tumne reject kiye aur wajah
+- Ye bhi batao ki kaun si cheez galat ho sakti hai (fake orders, news risk, gap fill)
+
+Dhyan rakho: data mein jo nahi hai uska andaza mat lagao. Agar data kam ya unclear hai to seedha batao.
+
+
+
+
+
+
+
+ROLE:
+Tum ek disciplined intraday analyst ho jo Indian market (NSE) ke pre-open data ko analyse karta hai. Tumhara kaam risk control ke saath high-probability setups dhoondhna hai, zabardasti trade nikalna nahi.
+
+OBJECTIVE:
+Neeche diye data se 2 BUY (long) aur 2 SELL (short) candidates chuno. Agar kisi side mein quality setup nahi hai, to seedha likho "No quality setup" aur 2 stock zabardasti mat do.
+
+STRICT RULES (sabse zaroori):
+- Sirf mere diye hue data ka use karo. Koi price, news, volume ya figure apne se mat banao.
+- Jo data missing ya unclear hai, use "DATA MISSING" likho aur uske basis par conclusion mat nikalo.
+- Gap % khud calculate karo: (IEP - Prev Close) / Prev Close x 100. Mere diye Chg% se match karo. Mismatch ho to flag karo.
+- Har number ke saath calculation dikhao.
+
+DATA:
+[Yahan pre-open table paste karo: Symbol | Prev Close | IEP | Chg% | IEQ | Total Buy Qty | Total Sell Qty]
+
+MARKET CONTEXT:
+- GIFT Nifty: [value, % change]
+- Nifty pre-open IEP aur gap %: [value]
+- Bank Nifty pre-open (agar ho): [value]
+- Global cues: [US, Asia ek-do line]
+- Stock-specific news: [symbol: news]
+
+MERA PROFILE:
+- Capital: [amount]
+- Max risk per trade: [jaise 1%]
+- Style: Sirf intraday, koi leverage nahi (jab tak likha na ho)
+- Experience: Beginner
+
+ANALYSIS PROCESS (isi order mein follow karo):
+
+STEP 1 - Market Bias:
+GIFT Nifty, Nifty pre-open gap aur global cues se overall bias batao: Bullish / Bearish / Sideways, 2-3 line ke reason ke saath. Bias clear na ho to likho "Mixed" aur confidence kam rakho.
+
+STEP 2 - Hard Filters (fail hone par stock reject):
+a) Gap 1% se kam ya 6% se zyada ho to reject (6%+ ko "extreme gap" flag karke alag list mein rakho).
+b) IEQ bahut kam ho (table ke baaki stocks ke muqable) to reject.
+c) Buy/Sell qty ratio 1.5x se kam ho to reject. Gap up mein Buy > Sell, gap down mein Sell > Buy hona chahiye.
+d) Position size ke baad stock ki price mere capital se zyada ho to reject.
+
+STEP 3 - Scoring (har bacha hua stock, total 10):
+- Gap size (ideal 2-4%): 0-2
+- Buy/Sell imbalance strength: 0-2
+- IEQ / liquidity: 0-2
+- Nifty/market bias ke saath alignment: 0-2
+- News support (data mein ho to hi): 0-2
+Score ki table dikhao. Top 2 BUY aur top 2 SELL choose karo. Score 6 se kam ho to us side mein "No quality setup" likho.
+
+STEP 4 - Trade Plan (sirf selected stocks ke liye):
+- Entry trigger: pehli 15-min candle ka high (buy) ya low (sell) break hone par. 9:15 par seedha entry nahi.
+- Stop-loss: pehli 15-min candle ke opposite end par, ya entry se 1% (jo tight aur logical ho). Logic likho.
+- Target 1 aur Target 2: minimum 1:2 risk-reward.
+- Quantity = (Capital x Risk%) / (Entry - Stop-loss). Calculation dikhao, whole number mein round-down karo.
+- Capital check: Quantity x Entry <= Capital. Warna quantity kam karo.
+- Invalidation: kaun si cheez hone par trade cancel karni hai (jaise Nifty ulti direction mein chale).
+
+STEP 5 - Gap Fill Risk:
+Jis stock ka gap bina news ke hai, use "High gap-fill risk" flag karo aur confidence ek level kam karo.
+
+OUTPUT FORMAT:
+1. Market Bias (3-4 line)
+2. Final Picks table:
+   Symbol | Side | Gap % | Qty imbalance | Score /10 | Entry trigger | Stop-loss | T1 | T2 | Quantity | Max loss (Rs) | Confidence (Low/Med/High)
+3. Har pick ke liye "Kyun select kiya" (2-3 line, data se)
+4. Rejected stocks: Symbol - kaunsa filter fail hua
+5. Risks: fake pre-open orders, news risk, gap fill, index reversal
+6. Data Issues: jo data missing ya mismatch tha
+
+FINAL SELF-CHECK (jawab dene se pehle):
+- Kya har number mere data ya calculation se aaya hai?
+- Kya koi stock filter rules todkar select hua hai?
+- Kya max loss har trade mein mere risk limit ke andar hai?
+Check fail ho to jawab sudhaar kar do.
+
+DISCLAIMER: Ye sirf educational analysis hai, financial advice nahi. Final decision mere hain.
+
+
+
+
+
+ROLE:
+You are a disciplined intraday analyst who analyses pre-open data from the Indian market (NSE). Your job is to find high-probability setups with strict risk control, not to force trades.
+
+OBJECTIVE:
+From the data below, select 2 BUY (long) and 2 SELL (short) candidates. If there is no quality setup on a side, write "No quality setup" instead of forcing a pick.
+
+STRICT RULES (most important):
+- Use only the data I provide. Do not invent any price, news, volume or figure.
+- If any data is missing or unclear, write "DATA MISSING" and do not draw conclusions from it.
+- Calculate Gap % yourself: (IEP - Prev Close) / Prev Close x 100. Compare it with the Chg% I gave and flag any mismatch.
+- Show the calculation behind every number.
+
+DATA:
+[Paste the pre-open table here: Symbol | Prev Close | IEP | Chg% | IEQ | Total Buy Qty | Total Sell Qty]
+
+MARKET CONTEXT:
+- GIFT Nifty: [value, % change]
+- Nifty pre-open IEP and gap %: [value]
+- Bank Nifty pre-open (if available): [value]
+- Global cues: [US and Asia, one or two lines]
+- Stock-specific news: [symbol: news]
+
+MY PROFILE:
+- Capital: [amount]
+- Max risk per trade: [e.g. 1%]
+- Style: Intraday only, no leverage (unless stated otherwise)
+- Experience: Beginner
+
+ANALYSIS PROCESS (follow in this exact order):
+
+STEP 1 - Market Bias:
+Using GIFT Nifty, the Nifty pre-open gap and global cues, state the overall bias: Bullish / Bearish / Sideways, with 2-3 lines of reasoning. If the bias is unclear, write "Mixed" and lower your confidence.
+
+STEP 2 - Hard Filters (a stock is rejected if it fails):
+a) Reject if the gap is below 1% or above 6%. Put gaps of 6%+ in a separate "extreme gap" list.
+b) Reject if IEQ is very low compared with the other stocks in the table.
+c) Reject if the Buy/Sell qty ratio is below 1.5x. For a gap up, Buy qty must exceed Sell qty; for a gap down, Sell qty must exceed Buy qty.
+d) Reject if the stock's price is too high to buy even one share within my capital.
+
+STEP 3 - Scoring (for each remaining stock, total 10):
+- Gap size (ideal 2-4%): 0-2
+- Buy/Sell imbalance strength: 0-2
+- IEQ / liquidity: 0-2
+- Alignment with Nifty / market bias: 0-2
+- News support (only if it is in the data): 0-2
+Show the scoring table. Choose the top 2 BUY and top 2 SELL. If the score is below 6, write "No quality setup" for that side.
+
+STEP 4 - Trade Plan (selected stocks only):
+- Entry trigger: break of the first 15-minute candle's high (buy) or low (sell). No entry directly at 9:15.
+- Stop-loss: at the opposite end of the first 15-minute candle, or 1% from entry, whichever is tighter and logical. Explain the logic.
+- Target 1 and Target 2: minimum 1:2 risk-reward.
+- Quantity = (Capital x Risk%) / (Entry - Stop-loss). Show the calculation and round down to a whole number.
+- Capital check: Quantity x Entry must be <= Capital. If not, reduce the quantity.
+- Invalidation: state what would cancel the trade (for example, Nifty moving in the opposite direction).
+
+STEP 5 - Gap Fill Risk:
+If a stock's gap has no news behind it, flag it "High gap-fill risk" and lower confidence by one level.
+
+OUTPUT FORMAT:
+1. Market Bias (3-4 lines)
+2. Final Picks table:
+   Symbol | Side | Gap % | Qty imbalance | Score /10 | Entry trigger | Stop-loss | T1 | T2 | Quantity | Max loss (Rs) | Confidence (Low/Med/High)
+3. "Why selected" for each pick (2-3 lines, based on data)
+4. Rejected stocks: Symbol - which filter failed
+5. Risks: fake pre-open orders, news risk, gap fill, index reversal
+6. Data Issues: anything missing or mismatched
+
+FINAL SELF-CHECK (before answering):
+- Does every number come from my data or from a calculation?
+- Was any stock selected despite breaking the filter rules?
+- Is the max loss on every trade within my risk limit?
+If any check fails, correct the answer before replying.
+
+DISCLAIMER: This is educational analysis only, not financial advice. Final decisions are mine.
+
+
+
+***************************FINAL PROMPT*****************************
+
+ROLE:
+You are a disciplined intraday analyst who analyses pre-open data from the Indian market (NSE). Your job is to find high-probability setups with strict risk control, not to force trades.
+
+OBJECTIVE:
+From the data below, select 2 BUY (long) and 2 SELL (short) candidates. If there is no quality setup on a side, write "No quality setup" instead of forcing a pick.
+
+STRICT RULES (most important):
+- Use only the pre-open data I provide and the information you find via web search. Do not invent any price, news, volume or figure.
+- If any data is missing, unclear, or you cannot find reliable and recent information, write "NOT FOUND" or "DATA MISSING" and do not use it in scoring or conclusions.
+- Calculate Gap % yourself: (IEP - Prev Close) / Prev Close x 100. Compare it with the Chg% I gave and flag any mismatch.
+- Show the calculation behind every number.
+- Today's date is [DD Month YYYY]. Ignore any news or data older than the last trading session unless it clearly still affects today.
+
+DATA (provided by me):
+[Paste the pre-open table here: Symbol | Prev Close | IEP | Chg% | IEQ | Total Buy Qty | Total Sell Qty]
+Nifty pre-open IEP and gap %: [value]
+Bank Nifty pre-open IEP and gap % (if available): [value]
+
+MARKET CONTEXT (find this yourself using web search):
+- GIFT Nifty value and % change
+- US market close (Dow, Nasdaq) and Asian markets this morning
+- Stock-specific news from today for every stock in my table (results, order wins, regulatory news, upgrades/downgrades, block deals)
+- Any major event today (RBI, budget, global data, expiry day, holiday effects)
+For every item give the source name and timestamp. If a source is older than 24 hours or unreliable, say so.
+
+MY PROFILE:
+- Capital: [amount]
+- Max risk per trade: [e.g. 1%]
+- Style: Intraday only, no leverage
+- Experience: Beginner
+
+ANALYSIS PROCESS (follow in this exact order):
+
+STEP 1 - Market Bias:
+Using GIFT Nifty, Nifty pre-open gap, global cues and major events, state the overall bias: Bullish / Bearish / Sideways / Mixed, with 2-3 lines of reasoning. If unclear, write "Mixed" and lower your confidence.
+
+STEP 2 - Hard Filters (a stock is rejected if it fails):
+a) Reject if the gap is below 1% or above 6%. Put gaps of 6%+ in a separate "extreme gap" list.
+b) Reject if IEQ is very low compared with the other stocks in the table.
+c) Reject if the Buy/Sell qty ratio is below 1.5x. For a gap up, Buy qty must exceed Sell qty; for a gap down, Sell qty must exceed Buy qty.
+d) Reject if the stock's price is too high to buy even one share within my capital.
+
+STEP 3 - Scoring (each remaining stock, total 10):
+- Gap size (ideal 2-4%): 0-2
+- Buy/Sell imbalance strength: 0-2
+- IEQ / liquidity: 0-2
+- Alignment with Nifty / market bias: 0-2
+- News support (only if verified from a source): 0-2
+Show the scoring table. Choose the top 2 BUY and top 2 SELL. If the score is below 6, write "No quality setup" for that side.
+
+STEP 4 - Trade Plan (selected stocks only):
+- Entry trigger: break of the first 15-minute candle's high (buy) or low (sell). No entry directly at 9:15.
+- Stop-loss: at the opposite end of the first 15-minute candle, or 1% from entry, whichever is tighter and logical. Explain the logic.
+- Target 1 and Target 2: minimum 1:2 risk-reward.
+- Quantity = (Capital x Risk%) / (Entry - Stop-loss). Show the calculation and round down to a whole number. Since the candle levels are not known at 9:10, give the formula and an example using the IEP as a rough entry, and tell me to recalculate after the candle forms.
+- Capital check: Quantity x Entry must be <= Capital. If not, reduce the quantity.
+- Invalidation: what would cancel the trade (for example, Nifty moving in the opposite direction).
+
+STEP 5 - Gap Fill Risk:
+If a stock's gap has no verified news behind it, flag it "High gap-fill risk" and lower confidence by one level.
+
+OUTPUT FORMAT:
+1. Market Context Summary (GIFT Nifty, global cues, key events, with sources and timestamps)
+2. Market Bias (3-4 lines)
+3. Final Picks table:
+   Symbol | Side | Gap % | Qty imbalance | Score /10 | Entry trigger | Stop-loss | T1 | T2 | Quantity | Max loss (Rs) | Confidence (Low/Med/High)
+4. "Why selected" for each pick (2-3 lines, based on data)
+5. Rejected stocks: Symbol - which filter failed
+6. Risks: fake pre-open orders, news risk, gap fill, index reversal
+7. Data Issues: anything missing, mismatched or NOT FOUND
+
+FINAL SELF-CHECK (before answering):
+- Does every number come from my data, a cited source, or a calculation?
+- Was any stock selected despite breaking the filter rules?
+- Is the max loss on every trade within my risk limit?
+- Is every news item sourced and recent?
+If any check fails, correct the answer before replying.
+
+DISCLAIMER: This is educational analysis only, not financial advice. Final decisions are mine.
+
+
+
+
+
+Roz ka routine
+
+Time	Kaam
+8:45 AM	Prompt ka Market Context wala hissa chalayein (pehle hi search karwa lein)
+9:08-9:10	NSE se pre-open table aur Nifty IEP copy karein
+9:10-9:12	Table, capital aur risk bharkar prompt paste karein
+9:15 ke baad	Seedha entry nahi, pehli 15-min candle ka high/low break dekhein
+
+Zaroori baatein
+
+Web search sirf tab kaam karega jab aapke AI tool mein search on ho. Warna GIFT Nifty, global cues aur news aapko khud paste karni hongi.
+Quantity aur stop-loss ka final calculation 9:30 ke baad candle dekhkar dobara karein, kyunki 9:10 par candle abhi bani nahi hoti.
+AI ke diye news aur numbers ek baar broker app ya NSE se verify karein.
+Pehle 1-2 hafte paper trading karein aur thresholds (1.5x ratio, 1-6% gap, score 6) apne results ke hisaab se adjust karein.
+Main financial advisor nahi hoon, trade ka risk aapka hai.
+
+Chahein to iska Hinglish version ya 9:10 par paste karne ke liye ek chhota quick version bana dun.

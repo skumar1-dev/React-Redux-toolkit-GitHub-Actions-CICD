@@ -1,0 +1,164 @@
+# Natural Spoken Answers (What → Why → How → Where → Trade-off)
+
+Is baar maine labels hata diye hain. Order wahi hai: **What → Why → How → Where → Trade-off**, lekin sentences ke andar chhupa hua, taaki aap baat karte hue lagein, padhte hue nahi. Yeh **35 questions** hain: aapki pichli 15 .NET list aur 20 API list. Jo 25 document wale questions pehle ho chuke hain, unhe repeat nahi kiya. Revaluation API ka zikr sirf wahan hai jahan sach mein fit hota hai.
+
+---
+
+## Part A: .NET Core Concepts (15)
+
+**1. .NET Framework vs .NET Core vs .NET 5/6/7+**
+
+"So .NET Framework is the original one. It runs only on Windows and now it only gets maintenance updates. Microsoft built .NET Core as a rewrite, because teams wanted something faster that runs on Linux and in containers too. From .NET 5 onwards, they merged everything into one platform, simply called .NET, with a release every year. The even-numbered ones, like .NET 8, are long-term support. I use modern .NET for all new APIs, and my Revaluation API runs on it. The catch is that some old things, like Web Forms, don't exist there, so migrating an old app takes real effort."
+
+**2. Lifecycle of an ASP.NET Core request**
+
+"It's basically the journey of a request through the app. The request first reaches Kestrel, the built-in web server, and then goes through the middleware pipeline in the order I registered it: exception handling, HTTPS, authentication, authorization. Then routing picks the endpoint, and MVC does model binding, validation and filters before my action runs. The response then travels back through the same middleware in reverse. I think about this whenever I debug, for example, why a request got blocked before reaching my controller. In my Revaluation API, the request goes through this pipeline and then reaches the controller, service and repository. The one thing to remember is that middleware order matters. If authorization comes before authentication, it simply won't work."
+
+**3. Dependency injection in ASP.NET Core**
+
+"DI means a class doesn't create its own dependencies. It just asks for them in the constructor, and the framework supplies them. That keeps classes loosely coupled and easy to test, because I can pass a mock in tests. I register services in Program.cs, like `AddScoped<IStudentService, StudentService>()`, and the built-in container takes care of the rest. In my Revaluation API, the controller depends on a service, and the service depends on a repository. The trade-off is lifetimes. If I pick the wrong one, like a singleton holding a DbContext, I get strange bugs."
+
+**4. Middleware and a custom example**
+
+"Middleware is a small component in the pipeline that can run code before and after the next component. I use it so cross-cutting work, like logging, isn't repeated in every controller. To create one, I write a class with `InvokeAsync`, call `await _next(context)` in the middle, and register it with `UseMiddleware`. A simple example is one that starts a stopwatch, calls next, and logs how long the request took. It's useful for request logging or correlation IDs. The limit is that middleware knows nothing about controllers or actions, so for action-specific logic I'd use a filter instead."
+
+**5. Async/await and handling asynchronous programming**
+
+"Async/await lets a method wait for slow work, like a database call, without blocking a thread. When I `await`, the thread goes back to the pool, and the method continues when the result is ready. That means the server can handle many more requests with the same threads. In practice, I make everything async from controller to repository, and use methods like `FirstOrDefaultAsync` and `SaveChangesAsync`. I never use `.Result` or `.Wait()`, and I avoid `async void`. My Revaluation save works this way, so no thread is stuck while SQL Server runs the stored procedure. It doesn't help CPU-heavy work, though. For that, I'd use a background job."
+
+**4 to 5 line tip:** async ka matlab "thread ko free karo", speed nahi.
+
+**6. Delegates and events**
+
+"A delegate is a type-safe reference to a method, so I can pass behavior around like data. In daily code, I mostly use `Func`, `Action` and lambdas, for example inside LINQ. An event is built on a delegate and follows the publisher-subscriber idea: one class raises the event, and others react without the publisher knowing who they are. I'd use it for things like notifying a UI or a component when something changes. The risk is memory leaks if subscribers never unsubscribe. Also, for important work like payments, events are in-memory only, so I'd use a queue or an outbox, because an event is lost if the app crashes."
+
+**7. EF Core and how it differs from EF**
+
+"Entity Framework Core is an ORM. It maps my C# classes to database tables so I don't write repetitive ADO.NET code. It's the modern rewrite of Entity Framework: cross-platform, faster, lightweight and modular, with better LINQ translation and features like global query filters. The old EF 6 is Windows-focused and mostly in maintenance. I use it in the data layer. In my Revaluation API, EF Core calls the stored procedure with a JSON input. The downside is that an ORM can generate bad SQL if I'm careless, so I check the queries, and for complex logic, a stored procedure gives me more control."
+
+**8. Database migrations with EF Core**
+
+"A migration is versioned code that changes the database schema along with my model. It keeps dev, test and production in sync, instead of everyone running manual SQL. I change the model, run `dotnet ef migrations add`, review the generated code, and then `dotnet ef database update`. For production, I'd rather generate an idempotent SQL script and run it through the deployment pipeline. It's for EF-managed tables. In my Revaluation API, the logic is in a stored procedure, so those changes go through SQL scripts. The risk is that migrations can lock big tables or drop data, so I always test on a copy first."
+
+**9. Securing an ASP.NET Core API**
+
+"Securing an API means protecting it in layers, because it's exposed to the internet. I start with HTTPS. Then JWT authentication, validating issuer, audience, signature and expiry. Then authorization with roles or policies, so users can access only their own data. On top of that, input validation, parameterized queries against SQL injection, rate limiting, a strict CORS policy, and secrets in a vault, not in code. For my Revaluation API, a student should only save for their own record, and the payment amount must always come from the server. Every layer adds some complexity, but skipping one is a much bigger cost."
+
+**10. Logging and error handling**
+
+"I handle errors in one central place and log everything useful. For errors, I use `IExceptionHandler` with `ProblemDetails`, so every failure returns the same clean format with a trace ID, and no stack trace reaches the user. For logging, I use `ILogger` with structured logs, usually Serilog, writing to a file, Seq or Application Insights, with proper levels and a correlation ID. I never log passwords, tokens or card data. In my Revaluation API, I'd log the revaluation ID and the stored procedure result, so I can trace a failed save quickly. The balance is that too much logging costs performance and storage, and too little leaves me blind."
+
+**11. Garbage collection**
+
+"Garbage collection is .NET's automatic memory cleanup. It exists so we don't free memory manually and avoid leaks and crashes. The GC is generational. New objects go to Gen 0, survivors move to Gen 1 and then Gen 2, because most objects die young and Gen 0 is cheap to clean. Large objects, above about 85 KB, go to the Large Object Heap. It marks reachable objects, removes the rest, and compacts memory. In a web API, I keep allocations low in hot paths. The trade-off is short GC pauses, and it only handles memory, so I must still dispose connections and streams using `using`."
+
+**12. Generics**
+
+"Generics let me write code once that works for many types, with the type checked by the compiler. Without them, I'd duplicate code or use `object` and lose type safety. I use `List<T>` all the time, and I can create my own, like `IRepository<T>` or `ApiResponse<T>`. I can add constraints, like `where T : class`. There's no boxing for value types, so it's also faster. In my Revaluation API, a generic response wrapper would give consistent results across endpoints. The downside is that too many constraints make code hard to read, and a generic repository can hide useful query features."
+
+**13. Managing memory leaks**
+
+"A memory leak is when memory keeps growing because objects stay referenced when they shouldn't. In .NET, the usual causes are static collections that grow forever, events never unsubscribed, undisposed resources, a scoped service captured by a singleton, or creating a new `HttpClient` for every call. First I confirm the leak with metrics like `dotnet-counters`. Then I take a dump with `dotnet-dump` or use a profiler to see which objects grow and what holds them. The fix is usually to dispose properly, use `IHttpClientFactory`, and put limits and expiry on caches. It takes time to profile, so I also set up monitoring to catch it early."
+
+**14. SOLID principles**
+
+"SOLID is five design rules that keep code easy to change and test. S: one class, one reason to change, so validation, DB and payment aren't mixed. O: add new behavior by extending, like a new payment provider as a new class. L: a child class should replace its parent without breaking anything. I: small focused interfaces, not one huge one. D: depend on abstractions, which is why my controller depends on an interface. My Revaluation API's controller, service and repository split follows S and D, and for BillDesk, I'd put the gateway behind an interface. The trap is over-engineering. Not every class needs an interface."
+
+**15. Optimizing a .NET web API**
+
+"Optimizing means making the API faster under load, but I always measure first, because guessing wastes time. Then I fix the biggest bottleneck. Usually it's the database, so I fix N+1 queries, add indexes, use `AsNoTracking` for reads, select only needed columns and paginate. In code, I go async all the way, add caching for rarely changing data, enable compression and reuse connections with `IHttpClientFactory`. In my Revaluation API, I'd compare the stored procedure time with the total request time and start there. Each optimization adds complexity, like cache invalidation, so I do only what the numbers justify."
+
+---
+
+## Part B: API Questions (20)
+
+**1. `IActionResult`, `ActionResult<T>` and plain type**
+
+"These are three ways to return from an action. A plain type always returns 200. `IActionResult` lets me return any status code but has no type information. `ActionResult<T>` gives me both, so I can return `Ok(data)` or `NotFound()`, and Swagger still shows the exact response shape. I use it on most actions that return data, like my save endpoint, which returns the revaluation ID and amount. The only cost is a bit more typing, which is worth it."
+
+**2. Model validation and `[ApiController]`**
+
+"Model validation checks the request before my logic runs, so bad data doesn't travel deeper. I add data annotations like `[Required]` and `[Range]`, or FluentValidation for complex rules. With `[ApiController]`, ASP.NET Core automatically returns a 400 with validation details, so I don't write `ModelState` checks by hand. In my Revaluation API, I'd validate before building the JSON for the stored procedure. Annotations are quick but limited, and FluentValidation is stronger but adds a dependency."
+
+**3. PUT vs PATCH vs POST**
+
+"These are HTTP methods with different meanings. POST creates a new resource and isn't idempotent. PUT replaces the whole resource and is idempotent. PATCH updates only some fields, and DELETE is idempotent. It matters because clients retry, and idempotent methods are safe to repeat. My Revaluation save is a create, so it behaves like POST, which is why duplicates need protection. PUT needs the full object, and PATCH saves bandwidth but is harder to implement properly."
+
+**4. API versioning options**
+
+"Versioning means running more than one version of an API, so a breaking change doesn't break existing clients. It's especially important for mobile apps, where users update slowly. With the `Asp.Versioning` package, the version can come from the URL, like `/api/v1/`, a query string or a header. I prefer the URL because it's visible and easy to test. In my Revaluation API, if the response changes after payment is added, I'd keep old fields or release a v2. The cost is maintaining versions for a while, so I announce a sunset date."
+
+**5. Scoped, Transient, Singleton and the captive dependency**
+
+"These are service lifetimes. Transient is a new instance each time, Scoped is one per request, and Singleton is one for the whole app. I choose based on state and thread safety. DbContext is Scoped, stateless helpers are Transient, and config or caches are Singleton. The classic problem is a Singleton depending on a Scoped service. That's a captive dependency, because the scoped object lives too long. DbContext isn't thread-safe, so it causes random errors. The fix is to use `IServiceScopeFactory` inside the Singleton and create a scope when needed."
+
+**6. Pagination, filtering and sorting safely**
+
+"Pagination means returning data in pages, so the server and client don't deal with thousands of rows at once. I take `page` and `pageSize`, cap the max size, always use a stable `OrderBy`, and return the total count and next-page info. For sorting, I whitelist allowed fields and never pass raw user text into `OrderBy`. For a student's revaluation history, I'd page it and select only the columns needed. `Skip/Take` is simple but slows on deep pages, so for large data, I'd use keyset pagination."
+
+**7. Authentication vs authorization**
+
+"Authentication is who you are, and authorization is what you're allowed to do. I need both, because a logged-in student shouldn't see another student's data. Authentication is usually a JWT. For authorization, roles are simple, and policies are more flexible because I can add requirements, like 'owner of the resource'. In my Revaluation API, I'd check that the student ID in the token matches the student in the request. Policies need more code, but they handle real business rules much better than plain roles."
+
+**8. Global exception handling in .NET 8**
+
+"Global exception handling means one central place catches all unhandled errors. That way, controllers stay clean, and users never see a stack trace. In .NET 8, I use `IExceptionHandler` with `ProblemDetails`. I log the full exception, and return a safe message and a trace ID. It sits at the top of the pipeline, so it catches errors from everything below. In my API, a stored procedure failure should become a clean error. I just need to map exceptions to the right status codes, otherwise everything becomes a 500."
+
+**9. Idempotency for POST**
+
+"Idempotency means doing the same request twice gives the same result, with no duplicates. It matters because of double clicks and network retries, especially for payments. The client sends an `Idempotency-Key` header. I store the key, a hash of the request and the response, with a unique index. A repeat gets the saved response, and the same key with a different body gets a 409. In my Revaluation API, a double submit could create two records, so I'd add this check before the stored procedure, especially because payment follows. It needs extra storage and cleanup of old keys."
+
+**10. Optimistic vs pessimistic concurrency**
+
+"Concurrency control stops two users from silently overwriting each other. Optimistic concurrency assumes conflicts are rare, and checks at save time. In EF Core, I add a `rowversion` column with `[Timestamp]`. If someone updated first, EF throws `DbUpdateConcurrencyException`, and I return a 409 so the user can reload and retry. Pessimistic locking blocks others while one user works, which is safe but slows everything. In my Revaluation API, the logic is in a stored procedure, so I'd do the version or status check there."
+
+**11. Resilient HTTP calls**
+
+"Resilience means my API survives when an external service is slow or down. I use `IHttpClientFactory` with a typed client, and add `Microsoft.Extensions.Http.Resilience`, which gives retry with backoff, a circuit breaker and a timeout. I retry only idempotent calls. I'd use this for the BillDesk call in my planned payment step, along with a transaction reference so retries are safe. The trade-off is that retries add latency and can overload a struggling service, so I always put limits on them."
+
+**12. Rate limiting in .NET 8**
+
+"Rate limiting caps how many requests a client can send, so one user can't flood the API. .NET 8 has `AddRateLimiter` built in, with fixed window, sliding window, token bucket and concurrency limiters. I partition by user or IP and return 429 with a `Retry-After` header. In my Revaluation API, many students submit near the deadline, so I'd limit the save and payment endpoints per student. The built-in limiter works per instance, so with multiple servers, I'd need a shared store or limits at the gateway."
+
+**13. Outbox pattern**
+
+"The outbox pattern guarantees a message isn't lost after the database saves. The problem is that the DB and a message broker can't share one transaction. So I save the business data and an outbox row in the same transaction, and a background worker publishes pending rows and marks them done. In my Revaluation flow, I'd use it for notifications like email or SMS after a payment. Delivery is at-least-once, so consumers must be idempotent, and I need an extra table and a worker."
+
+**14. Caching: in-memory, Redis, response caching**
+
+"Caching stores data so I don't hit the database every time. In-memory cache is the fastest but lives per instance. Redis is shared across instances. Response caching works at the HTTP level using headers. I always set expiry, plan invalidation and protect against a cache stampede. In my Revaluation API, lookup data like course lists or fee rates is a good candidate. Save and payment data should never be cached. The trade-off is faster reads, but a risk of stale data."
+
+**15. API suddenly slow, 10 seconds**
+
+"First, I don't guess. I check logs and metrics to find which layer is slow: my code, the database or an external call. Then I look at the SQL and the execution plan for N+1, missing indexes or parameter sniffing, and I check thread pool starvation and recent deployments. In my Revaluation API, I'd first see whether the time is in .NET or inside the stored procedure. Then I fix it and measure again. A quick fix like adding a cache can hide the real cause, so I always find the root first."
+
+**16. Webhook called three times**
+
+"Duplicate webhooks are normal, because gateways retry if they don't get a fast 200. So first I verify the signature. Then I dedupe using the gateway transaction ID with a unique constraint, only move the state forward, like INITIATED to SUCCESS, and return 200 quickly. When I integrate BillDesk, I'd link the callback to the revaluation ID and amount from my save API, re-check the amount, and mark it paid only once. The cost is storing every callback and handling out-of-order events."
+
+**17. 50 MB file upload**
+
+"Large uploads can crash a server if I buffer the whole file in memory. So I set request size limits, stream the file, validate type and extension, scan for malware, and store it in blob storage, not the database. For very large files, I'd use a pre-signed URL so the client uploads directly. If students upload supporting documents for revaluation, I'd apply the same rules. Streaming and blob storage add complexity, but they protect memory and scale much better."
+
+**18. Last seat booked by two users**
+
+"This is a race condition. Both users read 'one seat left' before either one writes. I fix it with an atomic update: `UPDATE ... SET Seats = Seats - 1 WHERE Seats > 0`, then check rows affected. If zero rows changed, that user gets a 409. I can also use `rowversion` or a suitable transaction isolation level. The same idea applies in my Revaluation API: a rule like one request per subject should be checked inside the stored procedure, not only in C#. Higher isolation reduces concurrency, so the atomic update is usually better."
+
+**19. Breaking change with old mobile apps**
+
+"Old mobile versions keep calling the old contract, so a breaking change would crash them. So I release a new API version and keep v1 running. I add deprecation and sunset headers, and monitor v1 traffic before removing it. In my Revaluation API, if the response changes after payment is added, I'd keep existing fields and add new ones, or release v2. The price is maintaining two versions for a while, but that's far better than breaking users."
+
+**20. Long-running report times out**
+
+"If a report takes two minutes, the HTTP request will time out, so I make it asynchronous. The API returns `202 Accepted` with a job ID and a status URL. A background worker, using a queue and a `BackgroundService`, processes the job, and the client polls, or I notify with a webhook or SignalR. For a revaluation report across many students, an admin would start the job and download it when ready. It adds moving parts like a queue and job table, but it keeps the API responsive."
+
+---
+
+## Bolne Ka Tareeka
+
+1. **Pehle definition** (1 line), phir **kyun**, phir **kaise**, phir **kahan use kiya**, last mein **ek kamzori**. Bas yahi order yaad rakho.
+2. Har answer **60 se 90 second** ka rakho.
+3. Revaluation wali line mein sirf wahi bolo jo aapne sach mein banaya hai. BillDesk abhi **plan** hai, to bolo "I'm planning to" ya "I would".
+4. Agar kuch nahi aata, to bolo: "I haven't used that directly, but here's how I'd approach it."
+
+**Next step:** koi bhi ek question choose karo (Part B ka Q9 ya Q16 interview mein bahut poochha jaata hai), apne words mein bolke type karo, aur mujhe bhejo. Main 10 mein se score doonga aur batata hoon kya improve karna hai. 🎯
